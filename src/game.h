@@ -7,7 +7,7 @@
 #define TOTAL_PLATAFORMAS 35
 #define TOTAL_PORTAS 62
 #define TOTAL_ESCADAS 8
-#define TOTAL_ELEVADORES 12
+#define TOTAL_ELEVADORES 6
 #define MAX_TEXTOS_FLUTUANTES 8
 
 typedef struct {
@@ -45,13 +45,19 @@ typedef struct {
     Jogador faxineiro;
     Item arma_mop;
     Item arma_soprador;
+    Item arma_ima;
     Soprador soprador;
-    Coletavel refil_agua;
-    Coletavel bateria;
+    Coletavel refis_agua[TOTAL_REFIS_MAPA];
+    Coletavel baterias[TOTAL_BATERIAS_MAPA];
     Coletavel kit_medico;
     Coletavel item_scanner;
     Coletavel pilula_antirad;
     Inimigo anomalia;
+    Inimigo inimigo_eletrica;
+    Inimigo inimigo_escadaria5;
+    bool puzzle_eletrica_resolvido;
+    bool terminal_sala9_aberto;
+    bool mapa_estacao_aberto;
     Projetil projeteis[MAX_PROJETEIS];
     Particula particulas[MAX_PARTICULAS];
     MarcaFuligem marcas_fuligem[MAX_MARCAS_FULIGEM];

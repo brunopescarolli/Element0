@@ -1,6 +1,7 @@
 #include "elementos.h"
 
 DadosElemento tabela_periodica[MAX_ELEMENTOS + 1];
+int aparicoes_elementos[MAX_ELEMENTOS + 1];
 
 void carregar_controles_padrao(Controles *c) {
     c->tecla_pular = ALLEGRO_KEY_SPACE;
@@ -13,7 +14,19 @@ void carregar_controles_padrao(Controles *c) {
 }
 
 #define SAVE_MAGIC 0x454C4D30u
-#define SAVE_VERSION 3u
+#define SAVE_VERSION 4u
+
+typedef struct {
+    int numero_atomico;
+    float hp;
+    float temperatura;
+    float x;
+    float y;
+    int sala_origem;
+    bool morto;
+    bool ativo;
+    bool preso_topo_escada;
+} InimigoSaveData;
 
 typedef struct {
     unsigned int magic;
@@ -27,6 +40,7 @@ typedef struct {
     bool possui_arma;
     bool possui_mop;
     bool possui_soprador;
+    bool possui_ima;
     int arma_equipada;
     int arma_slot_1;
     int arma_slot_2;
@@ -48,35 +62,124 @@ typedef struct {
     float soprador_x;
     float soprador_y;
 
-    bool refil_agua_ativo;
-    int refil_agua_sala;
-    float refil_agua_x;
-    float refil_agua_y;
+    bool ima_no_chao;
+    int ima_sala;
+    float ima_x;
+    float ima_y;
 
-    bool bateria_ativo;
-    int bateria_sala;
-    float bateria_x;
-    float bateria_y;
+    Coletavel refis_agua[TOTAL_REFIS_MAPA];
+    Coletavel baterias[TOTAL_BATERIAS_MAPA];
 
     bool kit_medico_ativo;
     int kit_medico_sala;
     float kit_medico_x;
     float kit_medico_y;
 
-    // Anomalia / Inimigo da Sala
-    int anomalia_numero_atomico;
-    float anomalia_hp;
-    float anomalia_temperatura;
-    float anomalia_x;
-    float anomalia_y;
-    bool anomalia_morto;
-    bool anomalia_ativo;
+    bool puzzle_eletrica_resolvido;
+
+    InimigoSaveData anomalia;
+    InimigoSaveData inimigo_eletrica;
+    InimigoSaveData inimigo_escadaria5;
 } SaveData;
 
+static void serializar_inimigo(InimigoSaveData *dst, const Inimigo *src) {
+    if (!dst || !src) return;
+    dst->numero_atomico = src->numero_atomico;
+    dst->hp = src->hp;
+    dst->temperatura = src->temperatura;
+    dst->x = src->x;
+    dst->y = src->y;
+    dst->sala_origem = src->sala_origem;
+    dst->morto = src->morto;
+    dst->ativo = src->ativo;
+    dst->preso_topo_escada = src->preso_topo_escada;
+}
+
+static void desserializar_inimigo(Inimigo *dst, const InimigoSaveData *src) {
+    if (!dst || !src) return;
+    int z = src->numero_atomico;
+    if (z < 0 || z > MAX_ELEMENTOS) return;
+    DadosElemento elem = tabela_periodica[z];
+    dst->numero_atomico = z;
+    dst->tipo_reacao_agua = elem.tipo_reacao_agua;
+    dst->explode_na_agua = elem.explode_na_agua;
+    dst->tipo_grupo_gameplay = elem.tipo_grupo_gameplay;
+    dst->hp = src->hp;
+    dst->hp_max = (elem.pontos_de_vida_dureza > 0.0f) ? elem.pontos_de_vida_dureza : 80.0f;
+    dst->temperatura = (src->temperatura >= 20.0f) ? src->temperatura : 20.0f;
+    dst->x = src->x;
+    dst->y = src->y;
+    dst->vel_y = 0.0f;
+    dst->vel_x_atual = 0.0f;
+    dst->no_chao = !src->preso_topo_escada;
+    dst->sala_origem = src->sala_origem;
+    dst->alvo_x = 0.0f;
+    dst->agua_atual = 0.0f;
+    dst->recebendo_calor = false;
+    dst->recebendo_calor_jogador = false;
+    dst->recebendo_calor_soprador = false;
+    dst->morto = src->morto;
+    dst->ativo = src->ativo;
+    dst->cor = al_map_rgb(elem.cor_r, elem.cor_g, elem.cor_b);
+    dst->tempo_animacao = 0;
+    dst->frame_animacao = 0;
+    dst->direcao_atual = DIR_DIREITA;
+    dst->timer_resfriamento = 0;
+    dst->timer_agro = 0;
+    dst->timer_patrulha = 0;
+    dst->timer_eletrificado = 0.0f;
+    dst->timer_cooldown_choque = 0.0f;
+    dst->sendo_atraido_ima = false;
+    dst->vel_x_arremesso = 0.0f;
+    dst->preso_topo_escada = src->preso_topo_escada;
+
+    float pf = elem.ponto_fusao;
+    if (dst->tipo_grupo_gameplay == GRUPO_GP_INSTAVEL_DECAIMENTO || pf >= TEMP_INDETERMINADA) {
+        dst->estado_atual = SOLIDO;
+        dst->frame_atual = 0;
+    } else if (dst->tipo_grupo_gameplay == GRUPO_GP_GAS || elem.estado_fisico_20C == GASOSO) {
+        dst->estado_atual = GASOSO;
+        dst->frame_atual = 4;
+    } else if (dst->tipo_grupo_gameplay == GRUPO_GP_LIQUIDO || elem.estado_fisico_20C == LIQUIDO || pf <= 20.0f) {
+        if (dst->temperatura >= pf) {
+            dst->estado_atual = LIQUIDO;
+            dst->frame_atual = 4;
+        } else {
+            dst->estado_atual = SOLIDO;
+            dst->frame_atual = 0;
+        }
+    } else if (dst->temperatura >= pf) {
+        dst->estado_atual = LIQUIDO;
+        dst->frame_atual = 4;
+    } else {
+        dst->estado_atual = SOLIDO;
+        float janela = (pf - 20.0f) * 0.25f;
+        if (janela > 40.0f) janela = 40.0f;
+        float inicio_fusao = pf - janela;
+
+        if (dst->temperatura < inicio_fusao || janela <= 0.0001f) {
+            dst->frame_atual = 0;
+        } else {
+            float progresso = (dst->temperatura - inicio_fusao) / janela;
+            if (progresso < 0.0f) progresso = 0.0f;
+            if (progresso > 1.0f) progresso = 1.0f;
+
+            if (progresso < 0.33f) {
+                dst->frame_atual = 1;
+            } else if (progresso < 0.66f) {
+                dst->frame_atual = 2;
+            } else {
+                dst->frame_atual = 3;
+            }
+        }
+    }
+}
+
 void salvar_jogo(const char *nome, int sala, const Jogador *faxineiro,
-                 const Item *arma_mop, const Item *arma_soprador,
-                 const Coletavel *refil_agua, const Coletavel *bateria, const Coletavel *kit_medico,
-                 const Inimigo *anomalia) {
+                 const Item *arma_mop, const Item *arma_soprador, const Item *arma_ima,
+                 const Coletavel *refis_agua, const Coletavel *baterias, const Coletavel *kit_medico,
+                 const Inimigo *anomalia, const Inimigo *inimigo_eletrica, const Inimigo *inimigo_escadaria5,
+                 bool puzzle_eletrica_resolvido) {
     FILE *f = fopen("save.dat", "wb");
     if (!f) return;
 
@@ -94,6 +197,7 @@ void salvar_jogo(const char *nome, int sala, const Jogador *faxineiro,
     dados.possui_arma = faxineiro->possui_arma;
     dados.possui_mop = faxineiro->possui_mop;
     dados.possui_soprador = faxineiro->possui_soprador;
+    dados.possui_ima = faxineiro->possui_ima;
     dados.arma_equipada = faxineiro->arma_equipada;
     dados.arma_slot_1 = faxineiro->arma_slot_1;
     dados.arma_slot_2 = faxineiro->arma_slot_2;
@@ -115,45 +219,46 @@ void salvar_jogo(const char *nome, int sala, const Jogador *faxineiro,
     dados.soprador_x = arma_soprador->x;
     dados.soprador_y = arma_soprador->y;
 
-    dados.refil_agua_ativo = refil_agua->ativo;
-    dados.refil_agua_sala = refil_agua->sala;
-    dados.refil_agua_x = refil_agua->x;
-    dados.refil_agua_y = refil_agua->y;
+    if (arma_ima) {
+        dados.ima_no_chao = arma_ima->no_chao;
+        dados.ima_sala = arma_ima->sala_origem;
+        dados.ima_x = arma_ima->x;
+        dados.ima_y = arma_ima->y;
+    }
 
-    dados.bateria_ativo = bateria->ativo;
-    dados.bateria_sala = bateria->sala;
-    dados.bateria_x = bateria->x;
-    dados.bateria_y = bateria->y;
+    if (refis_agua) {
+        memcpy(dados.refis_agua, refis_agua, sizeof(Coletavel) * TOTAL_REFIS_MAPA);
+    }
+    if (baterias) {
+        memcpy(dados.baterias, baterias, sizeof(Coletavel) * TOTAL_BATERIAS_MAPA);
+    }
 
     dados.kit_medico_ativo = kit_medico->ativo;
     dados.kit_medico_sala = kit_medico->sala;
     dados.kit_medico_x = kit_medico->x;
     dados.kit_medico_y = kit_medico->y;
 
-    if (anomalia) {
-        dados.anomalia_numero_atomico = anomalia->numero_atomico;
-        dados.anomalia_hp = anomalia->hp;
-        dados.anomalia_temperatura = anomalia->temperatura;
-        dados.anomalia_x = anomalia->x;
-        dados.anomalia_y = anomalia->y;
-        dados.anomalia_morto = anomalia->morto;
-        dados.anomalia_ativo = anomalia->ativo;
-    }
+    dados.puzzle_eletrica_resolvido = puzzle_eletrica_resolvido;
+
+    serializar_inimigo(&dados.anomalia, anomalia);
+    serializar_inimigo(&dados.inimigo_eletrica, inimigo_eletrica);
+    serializar_inimigo(&dados.inimigo_escadaria5, inimigo_escadaria5);
 
     fwrite(&dados, sizeof(SaveData), 1, f);
     fclose(f);
 }
 
 bool carregar_jogo(char *nome, int *sala, Jogador *faxineiro,
-                   Item *arma_mop, Item *arma_soprador,
-                   Coletavel *refil_agua, Coletavel *bateria, Coletavel *kit_medico,
-                   Inimigo *anomalia) {
+                   Item *arma_mop, Item *arma_soprador, Item *arma_ima,
+                   Coletavel *refis_agua, Coletavel *baterias, Coletavel *kit_medico,
+                   Inimigo *anomalia, Inimigo *inimigo_eletrica, Inimigo *inimigo_escadaria5,
+                   bool *puzzle_eletrica_resolvido) {
     FILE *f = fopen("save.dat", "rb");
     if (!f) return false;
 
     SaveData dados;
     size_t lidos = fread(&dados, sizeof(SaveData), 1, f);
-    if (lidos == 1 && dados.magic == SAVE_MAGIC && (dados.version == SAVE_VERSION || dados.version == 2u)) {
+    if (lidos == 1 && dados.magic == SAVE_MAGIC && dados.version == SAVE_VERSION) {
         fclose(f);
 
         strncpy(nome, dados.nome_jogador, 29);
@@ -172,7 +277,10 @@ bool carregar_jogo(char *nome, int *sala, Jogador *faxineiro,
 
         faxineiro->possui_mop = dados.possui_mop;
         faxineiro->possui_soprador = dados.possui_soprador;
-        faxineiro->possui_arma = (dados.possui_mop || dados.possui_soprador);
+        faxineiro->possui_ima = dados.possui_ima;
+        faxineiro->possui_scanner = true;
+        faxineiro->ima_ativo = false;
+        faxineiro->possui_arma = (dados.possui_mop || dados.possui_soprador || dados.possui_ima);
         faxineiro->arma_equipada = dados.arma_equipada;
         faxineiro->arma_slot_1 = dados.arma_slot_1;
         faxineiro->arma_slot_2 = dados.arma_slot_2;
@@ -196,138 +304,48 @@ bool carregar_jogo(char *nome, int *sala, Jogador *faxineiro,
         arma_soprador->y = dados.soprador_y;
         arma_soprador->vel_y = 0.0f;
 
-        refil_agua->ativo = dados.refil_agua_ativo;
-        refil_agua->sala = dados.refil_agua_sala;
-        refil_agua->x = dados.refil_agua_x;
-        refil_agua->y = dados.refil_agua_y;
+        if (arma_ima) {
+            arma_ima->no_chao = dados.ima_no_chao;
+            arma_ima->sala_origem = dados.ima_sala;
+            arma_ima->x = dados.ima_x;
+            arma_ima->y = dados.ima_y;
+            arma_ima->vel_y = 0.0f;
+        }
 
-        bateria->ativo = dados.bateria_ativo;
-        bateria->sala = dados.bateria_sala;
-        bateria->x = dados.bateria_x;
-        bateria->y = dados.bateria_y;
+        if (refis_agua) {
+            memcpy(refis_agua, dados.refis_agua, sizeof(Coletavel) * TOTAL_REFIS_MAPA);
+            for (int i = 0; i < TOTAL_REFIS_MAPA; i++) refis_agua[i].cooldown_aviso = 0.0f;
+            if (TOTAL_REFIS_MAPA >= 2 && refis_agua[0].sala == 10 && refis_agua[1].sala == 10) {
+                refis_agua[0].x = ESTUFA_REFIL_1_X;
+                refis_agua[0].y = ESTUFA_REFIL_Y;
+                refis_agua[1].x = ESTUFA_REFIL_2_X;
+                refis_agua[1].y = ESTUFA_REFIL_Y;
+            }
+        }
+        if (sala && *sala == 10 && faxineiro) {
+            float min_x_estufa = ESTUFA_PAREDE_INVISIVEL_X + (faxineiro->body_w / 2.0f);
+            if (faxineiro->x < min_x_estufa) {
+                faxineiro->x = min_x_estufa;
+            }
+        }
+        if (baterias) {
+            memcpy(baterias, dados.baterias, sizeof(Coletavel) * TOTAL_BATERIAS_MAPA);
+            for (int i = 0; i < TOTAL_BATERIAS_MAPA; i++) baterias[i].cooldown_aviso = 0.0f;
+        }
 
         kit_medico->ativo = dados.kit_medico_ativo;
         kit_medico->sala = dados.kit_medico_sala;
         kit_medico->x = dados.kit_medico_x;
         kit_medico->y = dados.kit_medico_y;
 
-        // Restauração exata do Inimigo/Anomalia da sala
-        if (anomalia && dados.version == SAVE_VERSION) {
-            int z = dados.anomalia_numero_atomico;
-            if (z >= 0 && z <= MAX_ELEMENTOS) {
-                DadosElemento elem = tabela_periodica[z];
-                anomalia->numero_atomico = z;
-                anomalia->hp = dados.anomalia_hp;
-                anomalia->hp_max = (elem.pontos_de_vida_dureza > 0.0f) ? elem.pontos_de_vida_dureza : 80.0f;
-                anomalia->temperatura = (dados.anomalia_temperatura >= 20.0f) ? dados.anomalia_temperatura : 20.0f;
-                anomalia->x = dados.anomalia_x;
-                anomalia->y = dados.anomalia_y;
-                anomalia->vel_y = 0.0f;
-                anomalia->vel_x_atual = 0.0f;
-                anomalia->no_chao = true;
-                anomalia->sala_origem = 1;
-                anomalia->alvo_x = 0.0f;
-                anomalia->agua_atual = 0.0f;
-                anomalia->recebendo_calor = false;
-                anomalia->recebendo_calor_jogador = false;
-                anomalia->recebendo_calor_soprador = false;
-                anomalia->morto = dados.anomalia_morto;
-                anomalia->ativo = dados.anomalia_ativo;
-                anomalia->cor = al_map_rgb(elem.cor_r, elem.cor_g, elem.cor_b);
-                anomalia->tempo_animacao = 0;
-                anomalia->frame_animacao = 0;
-                anomalia->direcao_atual = DIR_DIREITA;
-                anomalia->timer_resfriamento = 0;
-                anomalia->timer_agro = 0;
-                anomalia->timer_patrulha = 0;
-
-                // Reavaliação imediata de frame_atual e estado_atual da viscosidade baseados na temperatura restaurada
-                float pf = elem.ponto_fusao;
-                if (anomalia->temperatura >= pf) {
-                    anomalia->estado_atual = LIQUIDO;
-                    anomalia->frame_atual = 4;
-                } else {
-                    anomalia->estado_atual = SOLIDO;
-                    float denom = pf - 20.0f;
-                    if (denom <= 0.01f) denom = 0.01f;
-                    float progresso = (anomalia->temperatura - 20.0f) / denom;
-                    if (anomalia->temperatura <= 20.5f || progresso <= 0.0f) {
-                        anomalia->frame_atual = 0;
-                    } else if (progresso < 0.33f) {
-                        anomalia->frame_atual = 1;
-                    } else if (progresso < 0.66f) {
-                        anomalia->frame_atual = 2;
-                    } else {
-                        anomalia->frame_atual = 3;
-                    }
-                }
-            }
+        if (puzzle_eletrica_resolvido) {
+            *puzzle_eletrica_resolvido = dados.puzzle_eletrica_resolvido;
         }
 
-        return true;
-    }
+        desserializar_inimigo(anomalia, &dados.anomalia);
+        desserializar_inimigo(inimigo_eletrica, &dados.inimigo_eletrica);
+        desserializar_inimigo(inimigo_escadaria5, &dados.inimigo_escadaria5);
 
-    // Compatibilidade com formato antigo em texto (5 campos)
-    rewind(f);
-    int arma_temp = 0;
-    char nome_temp[30] = "";
-    int sala_temp = 0;
-    float x_temp = 32.0f, y_temp = 101.0f;
-    if (fscanf(f, "%29s\n%d\n%f\n%f\n%d", nome_temp, &sala_temp, &x_temp, &y_temp, &arma_temp) == 5) {
-        fclose(f);
-        strncpy(nome, nome_temp, 29);
-        nome[29] = '\0';
-        *sala = (sala_temp >= 0 && sala_temp < MAX_SALAS) ? sala_temp : 0;
-        faxineiro->x = x_temp;
-        faxineiro->y = y_temp;
-        faxineiro->vel_y = 0.0f;
-        faxineiro->no_chao = true;
-        faxineiro->escalando = false;
-        faxineiro->morreu = false;
-
-        bool tinha_mop = (arma_temp == 1);
-        faxineiro->possui_mop = tinha_mop;
-        faxineiro->possui_soprador = false;
-        faxineiro->possui_arma = tinha_mop;
-        faxineiro->arma_equipada = tinha_mop ? ARMA_MOP : ARMA_NENHUMA;
-        faxineiro->arma_slot_1 = tinha_mop ? ARMA_MOP : ARMA_NENHUMA;
-        faxineiro->arma_slot_2 = ARMA_NENHUMA;
-        faxineiro->barra_vida = 100.0f;
-        faxineiro->barra_radio = 0.0f;
-        faxineiro->barra_agua = 100.0f;
-        faxineiro->barra_bateria = 100.0f;
-        faxineiro->refil_agua_qtd = 0;
-        faxineiro->bateria_qtd = 0;
-
-        arma_mop->no_chao = !tinha_mop;
-        arma_mop->sala_origem = 0;
-        arma_mop->x = 62.0f;
-        arma_mop->y = 127.0f;
-        arma_mop->vel_y = 0.0f;
-
-        arma_soprador->no_chao = true;
-        arma_soprador->sala_origem = 0;
-        arma_soprador->x = 80.0f;
-        arma_soprador->y = 127.0f;
-        arma_soprador->vel_y = 0.0f;
-
-        refil_agua->ativo = true;
-        refil_agua->sala = 0;
-        refil_agua->x = 100.0f;
-        refil_agua->y = 115.0f;
-
-        bateria->ativo = true;
-        bateria->sala = 0;
-        bateria->x = 120.0f;
-        bateria->y = 115.0f;
-
-        kit_medico->ativo = true;
-        kit_medico->sala = 0;
-        kit_medico->x = 140.0f;
-        kit_medico->y = 115.0f;
-
-        // Atualiza imediatamente para o novo formato binário
-        salvar_jogo(nome, *sala, faxineiro, arma_mop, arma_soprador, refil_agua, bateria, kit_medico, anomalia);
         return true;
     }
 
@@ -337,7 +355,7 @@ bool carregar_jogo(char *nome, int *sala, Jogador *faxineiro,
 }
 
 #define TABELA_MAGIC 0x54414230u
-#define TABELA_VERSION 1u
+#define TABELA_VERSION 2u
 
 typedef struct {
     unsigned int magic;
@@ -345,30 +363,55 @@ typedef struct {
     bool descoberto_global[MAX_ELEMENTOS + 1];
     char descobridor_global[MAX_ELEMENTOS + 1][32];
     bool novo_na_tabela[MAX_ELEMENTOS + 1];
+} ProgressoTabelaDataV1;
+
+typedef struct {
+    unsigned int magic;
+    unsigned int version;
+    bool descoberto_global[MAX_ELEMENTOS + 1];
+    char descobridor_global[MAX_ELEMENTOS + 1][32];
+    bool novo_na_tabela[MAX_ELEMENTOS + 1];
+    int aparicoes[MAX_ELEMENTOS + 1];
 } ProgressoTabelaData;
+
+static ProgressoTabelaData cache_progresso_tabela;
+static bool cache_progresso_inicializado = false;
+
+static void gravar_cache_progresso_tabela(void) {
+    FILE *f = fopen("progresso_tabela.dat", "wb");
+    if (!f) return;
+
+    cache_progresso_tabela.magic = TABELA_MAGIC;
+    cache_progresso_tabela.version = TABELA_VERSION;
+    memcpy(cache_progresso_tabela.aparicoes, aparicoes_elementos, sizeof(cache_progresso_tabela.aparicoes));
+
+    fwrite(&cache_progresso_tabela, sizeof(ProgressoTabelaData), 1, f);
+    fclose(f);
+}
+
+void resetar_aparicoes_tabela(void) {
+    memset(aparicoes_elementos, 0, sizeof(aparicoes_elementos));
+    memset(cache_progresso_tabela.aparicoes, 0, sizeof(cache_progresso_tabela.aparicoes));
+}
 
 void salvar_progresso_tabela(const bool *descoberto_global,
                              const char descobridor_global[MAX_ELEMENTOS + 1][32],
                              const bool *novo_na_tabela) {
-    FILE *f = fopen("progresso_tabela.dat", "wb");
-    if (!f) return;
-
-    ProgressoTabelaData dados;
-    memset(&dados, 0, sizeof(ProgressoTabelaData));
-    dados.magic = TABELA_MAGIC;
-    dados.version = TABELA_VERSION;
+    if (!cache_progresso_inicializado) {
+        memset(&cache_progresso_tabela, 0, sizeof(ProgressoTabelaData));
+        cache_progresso_inicializado = true;
+    }
     if (descoberto_global) {
-        memcpy(dados.descoberto_global, descoberto_global, sizeof(dados.descoberto_global));
+        memcpy(cache_progresso_tabela.descoberto_global, descoberto_global, sizeof(cache_progresso_tabela.descoberto_global));
     }
     if (descobridor_global) {
-        memcpy(dados.descobridor_global, descobridor_global, sizeof(dados.descobridor_global));
+        memcpy(cache_progresso_tabela.descobridor_global, descobridor_global, sizeof(cache_progresso_tabela.descobridor_global));
     }
     if (novo_na_tabela) {
-        memcpy(dados.novo_na_tabela, novo_na_tabela, sizeof(dados.novo_na_tabela));
+        memcpy(cache_progresso_tabela.novo_na_tabela, novo_na_tabela, sizeof(cache_progresso_tabela.novo_na_tabela));
     }
 
-    fwrite(&dados, sizeof(ProgressoTabelaData), 1, f);
-    fclose(f);
+    gravar_cache_progresso_tabela();
 }
 
 bool carregar_progresso_tabela(bool *descoberto_global,
@@ -383,15 +426,35 @@ bool carregar_progresso_tabela(bool *descoberto_global,
     if (novo_na_tabela) {
         memset(novo_na_tabela, 0, sizeof(bool) * (MAX_ELEMENTOS + 1));
     }
+    memset(aparicoes_elementos, 0, sizeof(aparicoes_elementos));
+    memset(&cache_progresso_tabela, 0, sizeof(ProgressoTabelaData));
+    cache_progresso_inicializado = true;
 
     FILE *f = fopen("progresso_tabela.dat", "rb");
     if (!f) return false;
 
     ProgressoTabelaData dados;
-    size_t lidos = fread(&dados, sizeof(ProgressoTabelaData), 1, f);
+    memset(&dados, 0, sizeof(ProgressoTabelaData));
+    size_t bytes_lidos = fread(&dados, 1, sizeof(ProgressoTabelaData), f);
     fclose(f);
 
-    if (lidos == 1 && dados.magic == TABELA_MAGIC && dados.version == TABELA_VERSION) {
+    if (bytes_lidos == sizeof(ProgressoTabelaData) && dados.magic == TABELA_MAGIC && dados.version == TABELA_VERSION) {
+        cache_progresso_tabela = dados;
+        memcpy(aparicoes_elementos, dados.aparicoes, sizeof(aparicoes_elementos));
+        if (descoberto_global) {
+            memcpy(descoberto_global, dados.descoberto_global, sizeof(dados.descoberto_global));
+        }
+        if (descobridor_global) {
+            memcpy(descobridor_global, dados.descobridor_global, sizeof(dados.descobridor_global));
+        }
+        if (novo_na_tabela) {
+            memcpy(novo_na_tabela, dados.novo_na_tabela, sizeof(dados.novo_na_tabela));
+        }
+        return true;
+    } else if (bytes_lidos == sizeof(ProgressoTabelaDataV1) && dados.magic == TABELA_MAGIC && dados.version == 1u) {
+        memcpy(cache_progresso_tabela.descoberto_global, dados.descoberto_global, sizeof(dados.descoberto_global));
+        memcpy(cache_progresso_tabela.descobridor_global, dados.descobridor_global, sizeof(dados.descobridor_global));
+        memcpy(cache_progresso_tabela.novo_na_tabela, dados.novo_na_tabela, sizeof(dados.novo_na_tabela));
         if (descoberto_global) {
             memcpy(descoberto_global, dados.descoberto_global, sizeof(dados.descoberto_global));
         }
@@ -429,39 +492,46 @@ char* proximo_campo_csv(char **cursor) {
     return inicio;
 }
 
-void carregar_tabela_periodica(const char *caminho_arquivo) {
-    FILE *file = NULL;
-    char caminho_alt[256];
-    snprintf(caminho_alt, sizeof(caminho_alt), "../%s", caminho_arquivo);
+static int grupo_gameplay_para_enum(const char *grupo_str) {
+    if (!grupo_str || grupo_str[0] == '\0') return GRUPO_GP_NENHUM;
+    if (strcmp(grupo_str, "Boss_Elemento_Zero") == 0) return GRUPO_GP_BOSS_ZERO;
+    if (strcmp(grupo_str, "Metal_Termossensivel_Fase1") == 0) return GRUPO_GP_METAL_TERMO_FASE1;
+    if (strcmp(grupo_str, "Magnetico") == 0) return GRUPO_GP_MAGNETICO;
+    if (strcmp(grupo_str, "Estrutural_Condutor") == 0) return GRUPO_GP_ESTRUTURAL_CONDUTOR;
+    if (strcmp(grupo_str, "Instavel_Decaimento_Nuclear") == 0) return GRUPO_GP_INSTAVEL_DECAIMENTO;
+    if (strcmp(grupo_str, "Reativo_Agua") == 0) return GRUPO_GP_REATIVO_AGUA;
+    if (strcmp(grupo_str, "Metal_Baixa_Fusao") == 0) return GRUPO_GP_METAL_BAIXA_FUSAO;
+    if (strcmp(grupo_str, "Gas") == 0) return GRUPO_GP_GAS;
+    if (strcmp(grupo_str, "Liquido") == 0) return GRUPO_GP_LIQUIDO;
+    if (strcmp(grupo_str, "Volatil_Sublimador") == 0) return GRUPO_GP_VOLATIL_SUBLIMADOR;
+    if (strcmp(grupo_str, "Terra_Rara_Semicondutor") == 0) return GRUPO_GP_TERRA_RARA_SEMICONDUTOR;
+    if (strcmp(grupo_str, "Refratario_Blindado") == 0) return GRUPO_GP_REFRATARIO_BLINDADO;
+    if (strcmp(grupo_str, "Radioativo_Fissil") == 0) return GRUPO_GP_RADIOATIVO_FISSIL;
+    return GRUPO_GP_NENHUM;
+}
 
-    // Se existir ../assets/elementos.csv (ex: executando de dentro de dist/ ou bin/),
-    // verifica se o arquivo local possui o cabeçalho atualizado com Grupo_Gameplay.
-    FILE *f_local = fopen(caminho_arquivo, "r");
-    FILE *f_parent = fopen(caminho_alt, "r");
-    if (f_local && f_parent) {
-        char hdr_local[1024] = "";
-        char hdr_parent[1024] = "";
-        if (fgets(hdr_local, sizeof(hdr_local), f_local) &&
-            fgets(hdr_parent, sizeof(hdr_parent), f_parent)) {
-            if (!strstr(hdr_local, "Grupo_Gameplay") && strstr(hdr_parent, "Grupo_Gameplay")) {
-                fclose(f_local);
-                f_local = NULL;
-                rewind(f_parent);
-                file = f_parent;
-                f_parent = NULL;
-            }
-        }
+static int reacao_agua_para_enum(const char *reacao_str, bool *explode) {
+    if (explode) *explode = false;
+    if (!reacao_str || reacao_str[0] == '\0') return REACAO_RESFRIAMENTO_4X;
+    if (strcmp(reacao_str, "Explosao") == 0 || strcmp(reacao_str, "Explosao Violenta") == 0 || strcmp(reacao_str, "Explosao_Violenta") == 0) {
+        if (explode) *explode = true;
+        return REACAO_EXPLOSAO_VIOLENTA;
     }
-    if (f_parent) {
-        fclose(f_parent);
+    if (strcmp(reacao_str, "Chama Exotermica") == 0) return REACAO_CHAMA_EXOTERMICA;
+    if (strcmp(reacao_str, "Efervescencia H2") == 0) return REACAO_EFERVESCENCIA_H2;
+    if (strcmp(reacao_str, "Empurrao Gasoso") == 0) return REACAO_EMPURRAO_GASOSO;
+    if (strcmp(reacao_str, "Moderacao Nuclear") == 0) return REACAO_MODERACAO_NUCLEAR;
+    if (strcmp(reacao_str, "Nuvem Acida") == 0) return REACAO_NUVEM_ACIDA;
+    if (strcmp(reacao_str, "Salpico Imiscivel") == 0) return REACAO_SALPICO_IMISCIVEL;
+    if (strcmp(reacao_str, "Vapor Radioativo") == 0) return REACAO_VAPOR_RADIOATIVO;
+    if (strcmp(reacao_str, "Resfriamento") == 0 || strcmp(reacao_str, "Resfriamento 4x") == 0 || strcmp(reacao_str, "Resfriamento_4x") == 0) {
+        return REACAO_RESFRIAMENTO_4X;
     }
-    if (!file && f_local) {
-        rewind(f_local);
-        file = f_local;
-    }
-    if (!file) {
-        file = fopen(caminho_alt, "r");
-    }
+    return REACAO_RESFRIAMENTO_4X;
+}
+
+void carregar_tabela_periodica(const char *caminho_arquivo) {
+    FILE *file = fopen(caminho_arquivo, "r");
     if (!file) {
         printf("ERRO CRITICO: Nao foi possivel abrir '%s'!\n", caminho_arquivo);
         return;
@@ -545,12 +615,14 @@ void carregar_tabela_periodica(const char *caminho_arquivo) {
         strncpy(e.grupo_gameplay, (str_grupo_gp && strlen(str_grupo_gp) > 0) ? str_grupo_gp : "Nenhum", sizeof(e.grupo_gameplay) - 1);
         e.grupo_gameplay[sizeof(e.grupo_gameplay) - 1] = '\0';
         e.grupo_gameplay[strcspn(e.grupo_gameplay, "\r\n")] = 0;
+        e.tipo_grupo_gameplay = grupo_gameplay_para_enum(e.grupo_gameplay);
 
         char *str_reacao_agua = proximo_campo_csv(&cursor);
         if (str_reacao_agua) str_reacao_agua[strcspn(str_reacao_agua, "\r\n")] = 0;
-        strncpy(e.reacao_agua, (str_reacao_agua && strlen(str_reacao_agua) > 0) ? str_reacao_agua : "Resfriamento 4x", sizeof(e.reacao_agua) - 1);
+        strncpy(e.reacao_agua, (str_reacao_agua && strlen(str_reacao_agua) > 0) ? str_reacao_agua : "Resfriamento", sizeof(e.reacao_agua) - 1);
         e.reacao_agua[sizeof(e.reacao_agua) - 1] = '\0';
         e.reacao_agua[strcspn(e.reacao_agua, "\r\n")] = 0;
+        e.tipo_reacao_agua = reacao_agua_para_enum(e.reacao_agua, &e.explode_na_agua);
 
         char *str_cor_r = proximo_campo_csv(&cursor);
         if (str_cor_r) str_cor_r[strcspn(str_cor_r, "\r\n")] = 0;
@@ -577,6 +649,7 @@ int sortear_elemento_por_grupo(const char *grupo_gameplay) {
         return -1;
     }
 
+    int target_grupo = grupo_gameplay_para_enum(grupo_gameplay);
     int array_temporario[MAX_ELEMENTOS + 1];
     int quantidade_encontrada = 0;
 
@@ -584,13 +657,41 @@ int sortear_elemento_por_grupo(const char *grupo_gameplay) {
         if (tabela_periodica[i].simbolo[0] == '\0') {
             continue;
         }
-        if (strcmp(tabela_periodica[i].grupo_gameplay, grupo_gameplay) == 0) {
+        if (tabela_periodica[i].tipo_grupo_gameplay == target_grupo) {
             array_temporario[quantidade_encontrada++] = tabela_periodica[i].numero_atomico;
         }
     }
 
     if (quantidade_encontrada > 0) {
-        return array_temporario[rand() % quantidade_encontrada];
+        float pesos[MAX_ELEMENTOS + 1];
+        float soma_pesos = 0.0f;
+
+        for (int idx = 0; idx < quantidade_encontrada; idx++) {
+            int z = array_temporario[idx];
+            int ap = (z >= 0 && z <= MAX_ELEMENTOS && aparicoes_elementos[z] > 0) ? aparicoes_elementos[z] : 0;
+            float peso = 1.0f / powf(2.0f, (float)ap);
+            pesos[idx] = peso;
+            soma_pesos += peso;
+        }
+
+        int escolhido = array_temporario[quantidade_encontrada - 1];
+        if (soma_pesos > 0.0f) {
+            float sorteio = ((float)rand() / (float)RAND_MAX) * soma_pesos;
+            float acumulado = 0.0f;
+            for (int idx = 0; idx < quantidade_encontrada; idx++) {
+                acumulado += pesos[idx];
+                if (sorteio <= acumulado) {
+                    escolhido = array_temporario[idx];
+                    break;
+                }
+            }
+        }
+
+        if (escolhido >= 0 && escolhido <= MAX_ELEMENTOS) {
+            aparicoes_elementos[escolhido]++;
+            gravar_cache_progresso_tabela();
+        }
+        return escolhido;
     }
 
     printf("ERRO [sortear_elemento_por_grupo]: Nenhum elemento encontrado para o grupo '%s'!\n", grupo_gameplay);

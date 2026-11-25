@@ -7,11 +7,6 @@
 static ALLEGRO_BITMAP *carregar_sprite_seguro(const char *caminho) {
     ALLEGRO_BITMAP *sprite = al_load_bitmap(caminho);
     if (sprite == NULL) {
-        char caminho_alt[256];
-        snprintf(caminho_alt, sizeof(caminho_alt), "../%s", caminho);
-        sprite = al_load_bitmap(caminho_alt);
-    }
-    if (sprite == NULL) {
         printf("Aviso: Nao foi possivel carregar a sprite '%s'. Usando placeholder.\n", caminho);
     }
     return sprite;
@@ -36,6 +31,9 @@ static void sortear_e_configurar_anomalia_fase1(Inimigo *anomalia) {
     anomalia->sala_origem = 1;
     anomalia->alvo_x = 0.0f;
     anomalia->numero_atomico = z;
+    anomalia->tipo_reacao_agua = elem.tipo_reacao_agua;
+    anomalia->explode_na_agua = elem.explode_na_agua;
+    anomalia->tipo_grupo_gameplay = elem.tipo_grupo_gameplay;
     anomalia->temperatura = TEMP_ESTACAO;
     anomalia->agua_atual = 0.0f;
     anomalia->recebendo_calor = false;
@@ -54,6 +52,150 @@ static void sortear_e_configurar_anomalia_fase1(Inimigo *anomalia) {
     anomalia->timer_resfriamento = 0;
     anomalia->timer_agro = 0;
     anomalia->timer_patrulha = 0;
+    anomalia->timer_eletrificado = 0.0f;
+    anomalia->preso_topo_escada = false;
+}
+
+static void sortear_e_configurar_inimigo_eletrica(Inimigo *inimigo) {
+    int z = sortear_elemento_por_grupo("Estrutural_Condutor");
+    if (z < 0 || z > MAX_ELEMENTOS) {
+        printf("ERRO [sortear_e_configurar_inimigo_eletrica]: Falha ao sortear 'Estrutural_Condutor'!\n");
+        inimigo->ativo = false;
+        return;
+    }
+    DadosElemento elem = tabela_periodica[z];
+    printf("[Sorteio Sala 11] Elemento sorteado: %s (%s, Z=%d, Fusao=%.1f C, Reacao_Agua=%s)\n",
+           elem.nome, elem.simbolo, z, elem.ponto_fusao, elem.reacao_agua);
+
+    inimigo->x = 220.0f;
+    inimigo->y = 254.0f - (30.0f / 2.0f);
+    inimigo->w = 40.0f;
+    inimigo->h = 30.0f;
+    inimigo->velocidade = 0.5f;
+    inimigo->raio_visao = 180.0f;
+    inimigo->vel_y = 0.0f;
+    inimigo->vel_x_atual = 0.0f;
+    inimigo->no_chao = true;
+    inimigo->sala_origem = 11;
+    inimigo->alvo_x = 0.0f;
+    inimigo->numero_atomico = z;
+    inimigo->tipo_reacao_agua = elem.tipo_reacao_agua;
+    inimigo->explode_na_agua = elem.explode_na_agua;
+    inimigo->tipo_grupo_gameplay = elem.tipo_grupo_gameplay;
+    inimigo->temperatura = TEMP_ESTACAO;
+    inimigo->agua_atual = 0.0f;
+    inimigo->recebendo_calor = false;
+    inimigo->recebendo_calor_jogador = false;
+    inimigo->recebendo_calor_soprador = false;
+    inimigo->hp_max = (elem.pontos_de_vida_dureza > 0.0f) ? elem.pontos_de_vida_dureza : 80.0f;
+    inimigo->hp = inimigo->hp_max;
+    inimigo->morto = false;
+    inimigo->ativo = true;
+    inimigo->estado_atual = SOLIDO;
+    inimigo->cor = al_map_rgb(elem.cor_r, elem.cor_g, elem.cor_b);
+    inimigo->frame_atual = 0;
+    inimigo->tempo_animacao = 0;
+    inimigo->frame_animacao = 0;
+    inimigo->direcao_atual = DIR_DIREITA;
+    inimigo->timer_resfriamento = 0;
+    inimigo->timer_agro = 0;
+    inimigo->timer_patrulha = 0;
+    inimigo->timer_eletrificado = 0.0f;
+    inimigo->preso_topo_escada = false;
+}
+
+static void sortear_e_configurar_inimigo_escadaria5(Inimigo *inimigo) {
+    int z = sortear_elemento_por_grupo("Magnetico");
+    if (z < 0 || z > MAX_ELEMENTOS) {
+        printf("ERRO [sortear_e_configurar_inimigo_escadaria5]: Falha ao sortear 'Magnetico'!\n");
+        inimigo->ativo = false;
+        return;
+    }
+    DadosElemento elem = tabela_periodica[z];
+    printf("[Sorteio Escadaria 05] Elemento sorteado: %s (%s, Z=%d, Fusao=%.1f C, Reacao_Agua=%s)\n",
+           elem.nome, elem.simbolo, z, elem.ponto_fusao, elem.reacao_agua);
+
+    inimigo->x = 80.0f;
+    inimigo->y = 28.0f;
+    inimigo->w = 40.0f;
+    inimigo->h = 30.0f;
+    inimigo->velocidade = 0.5f;
+    inimigo->raio_visao = 180.0f;
+    inimigo->vel_y = 0.0f;
+    inimigo->vel_x_atual = 0.0f;
+    inimigo->no_chao = false;
+    inimigo->sala_origem = 30;
+    inimigo->alvo_x = 0.0f;
+    inimigo->numero_atomico = z;
+    inimigo->tipo_reacao_agua = elem.tipo_reacao_agua;
+    inimigo->explode_na_agua = elem.explode_na_agua;
+    inimigo->tipo_grupo_gameplay = elem.tipo_grupo_gameplay;
+    inimigo->temperatura = TEMP_ESTACAO;
+    inimigo->agua_atual = 0.0f;
+    inimigo->recebendo_calor = false;
+    inimigo->recebendo_calor_jogador = false;
+    inimigo->recebendo_calor_soprador = false;
+    inimigo->hp_max = (elem.pontos_de_vida_dureza > 0.0f) ? elem.pontos_de_vida_dureza : 80.0f;
+    inimigo->hp = inimigo->hp_max;
+    inimigo->morto = false;
+    inimigo->ativo = true;
+    inimigo->estado_atual = SOLIDO;
+    inimigo->cor = al_map_rgb(elem.cor_r, elem.cor_g, elem.cor_b);
+    inimigo->frame_atual = 0;
+    inimigo->tempo_animacao = 0;
+    inimigo->frame_animacao = 0;
+    inimigo->direcao_atual = DIR_ESQUERDA;
+    inimigo->timer_resfriamento = 0;
+    inimigo->timer_agro = 0;
+    inimigo->timer_patrulha = 0;
+    inimigo->timer_eletrificado = 0.0f;
+    inimigo->preso_topo_escada = true;
+}
+
+static Inimigo *obter_inimigo_da_sala(Game *game, int sala) {
+    if (sala == 11) return &game->inimigo_eletrica;
+    if (sala == 30) return &game->inimigo_escadaria5;
+    return &game->anomalia;
+}
+
+static void configurar_itens_mapa_padrao(Game *game) {
+    // Armas previstas: Mop na Sala 0 e "ima" na Sala 11 (nenhuma outra arma distribuída nas salas)
+    game->arma_mop.sala_origem = 0;
+    game->arma_mop.no_chao = true;
+    game->arma_mop.x = 62.0f;
+    game->arma_mop.y = 127.0f;
+    game->arma_mop.vel_y = 0.0f;
+    game->arma_mop.raio_interacao = 30.0f;
+
+    game->arma_soprador.sala_origem = -1;
+    game->arma_soprador.no_chao = false;
+    game->arma_soprador.x = -100.0f;
+    game->arma_soprador.y = -100.0f;
+    game->arma_soprador.vel_y = 0.0f;
+    game->arma_soprador.raio_interacao = 30.0f;
+
+    game->arma_ima.sala_origem = 11;
+    game->arma_ima.no_chao = true;
+    game->arma_ima.x = 420.0f;
+    game->arma_ima.y = 254.0f;
+    game->arma_ima.vel_y = 0.0f;
+    game->arma_ima.raio_interacao = 30.0f;
+
+    // Etapa 5: Posicionamento fixo de itens de recarga
+    // 1. Sala 1 (Armazém Geral): 1 Bateria na plataforma esquerda ({0, 126, 160, 8}), afastada da parede esquerda
+    game->baterias[0] = (Coletavel){ 42.0f, 114.0f, 12.0f, 12.0f, 1, true, 0.0f };
+    // 2. Sala 11 (Elétrica): 2 Baterias na sala
+    game->baterias[1] = (Coletavel){ 115.0f, 242.0f, 12.0f, 12.0f, 11, true, 0.0f };
+    game->baterias[2] = (Coletavel){ 145.0f, 242.0f, 12.0f, 12.0f, 11, true, 0.0f };
+
+    // 3. Sala 10 (Estufa/Reciclagem): 2 Refis de Água posicionados perto da porta direita (x=416..480)
+    game->refis_agua[0] = (Coletavel){ ESTUFA_REFIL_1_X, ESTUFA_REFIL_Y, 12.0f, 12.0f, 10, true, 0.0f };
+    game->refis_agua[1] = (Coletavel){ ESTUFA_REFIL_2_X, ESTUFA_REFIL_Y, 12.0f, 12.0f, 10, true, 0.0f };
+
+    // Utilitários iniciais na Sala 0 (scanner é nativo do personagem; nenhum item na Sala 4)
+    game->kit_medico = (Coletavel){ 140.0f, 115.0f, 12.0f, 12.0f, 0, true, 0.0f };
+    game->item_scanner = (Coletavel){ 0.0f, 0.0f, 0.0f, 0.0f, -1, false, 0.0f };
+    game->pilula_antirad = (Coletavel){ 215.0f, 115.0f, 12.0f, 12.0f, 0, true, 0.0f };
 }
 
 static void reiniciar_campanha(Game *game) {
@@ -82,6 +224,8 @@ static void reiniciar_campanha(Game *game) {
     game->faxineiro.possui_arma = false;
     game->faxineiro.possui_mop = false;
     game->faxineiro.possui_soprador = false;
+    game->faxineiro.possui_ima = false;
+    game->faxineiro.ima_ativo = false;
     game->faxineiro.escalando = false;
     game->faxineiro.arma_equipada = ARMA_NENHUMA;
     game->faxineiro.arma_slot_1 = ARMA_NENHUMA;
@@ -92,30 +236,17 @@ static void reiniciar_campanha(Game *game) {
     game->faxineiro.barra_bateria = 100.0f;
     game->faxineiro.refil_agua_qtd = 0;
     game->faxineiro.bateria_qtd = 0;
-    game->faxineiro.possui_scanner = false;
+    game->faxineiro.possui_scanner = true;
     game->faxineiro.scanner_ativo = false;
     game->faxineiro.timer_dano = 0;
     game->faxineiro.timer_efeito_termico = 0;
     game->faxineiro.morreu = false;
 
-    game->arma_mop.sala_origem = 0;
-    game->arma_mop.no_chao = true;
-    game->arma_mop.x = 62.0f;
-    game->arma_mop.y = 127.0f;
-    game->arma_mop.vel_y = 0.0f;
-
-    game->arma_soprador.sala_origem = 0;
-    game->arma_soprador.no_chao = true;
-    game->arma_soprador.x = 80.0f;
-    game->arma_soprador.y = 127.0f;
-    game->arma_soprador.vel_y = 0.0f;
-
+    configurar_itens_mapa_padrao(game);
     game->soprador.ativo = false;
-    game->refil_agua = (Coletavel){ 100.0f, 115.0f, 12.0f, 12.0f, 0, true };
-    game->bateria = (Coletavel){ 120.0f, 115.0f, 12.0f, 12.0f, 0, true };
-    game->kit_medico = (Coletavel){ 140.0f, 115.0f, 12.0f, 12.0f, 0, true };
-    game->item_scanner = (Coletavel){ 160.0f, 115.0f, 12.0f, 12.0f, 0, true };
-    game->pilula_antirad = (Coletavel){ 215.0f, 115.0f, 12.0f, 12.0f, 0, true };
+    game->puzzle_eletrica_resolvido = false;
+    game->terminal_sala9_aberto = false;
+    game->mapa_estacao_aberto = false;
 
     game->modo_scanner = SCANNER_FECHADO;
     for (int i = 0; i <= MAX_ELEMENTOS; i++) {
@@ -125,21 +256,30 @@ static void reiniciar_campanha(Game *game) {
     game->elemento_foco_id = 0;
 
     sortear_e_configurar_anomalia_fase1(&game->anomalia);
+    sortear_e_configurar_inimigo_eletrica(&game->inimigo_eletrica);
+    sortear_e_configurar_inimigo_escadaria5(&game->inimigo_escadaria5);
 
     for (int i = 0; i < MAX_PROJETEIS; i++) game->projeteis[i].ativo = false;
-    for (int p = 0; p < MAX_PARTICULAS; p++) game->particulas[p].vida = 0.0f;
+    for (int p = 0; p < MAX_PARTICULAS; p++) {
+        game->particulas[p].vida = 0.0f;
+        game->particulas[p].ativa = false;
+    }
     for (int m = 0; m < MAX_MARCAS_FULIGEM; m++) game->marcas_fuligem[m].ativo = false;
     for (int t = 0; t < MAX_TEXTOS_FLUTUANTES; t++) game->textos_flutuantes[t].ativo = false;
 
     salvar_jogo(game->nome_jogador, game->sala_atual, &game->faxineiro,
-                &game->arma_mop, &game->arma_soprador,
-                &game->refil_agua, &game->bateria, &game->kit_medico,
-                &game->anomalia);
+                &game->arma_mop, &game->arma_soprador, &game->arma_ima,
+                game->refis_agua, game->baterias, &game->kit_medico,
+                &game->anomalia, &game->inimigo_eletrica, &game->inimigo_escadaria5,
+                game->puzzle_eletrica_resolvido);
     game->estado_jogo = ESTADO_JOGANDO;
 }
 
 bool game_init(Game *game) {
     if (!al_init()) return false;
+    if (!al_filename_exists("assets") && al_filename_exists("../assets")) {
+        al_change_directory("..");
+    }
     if (!al_install_keyboard()) return false;
     if (!al_install_mouse()) return false;
     if (!al_init_primitives_addon()) return false;
@@ -157,14 +297,51 @@ bool game_init(Game *game) {
     carregar_tabela_periodica("assets/elementos.csv");
 
     for (int i = 0; i < MAX_SALAS; i++) {
-        char path[128];
-        sprintf(path, "assets/sprites/background/fundo_%d.png", i);
-        game->sprites.backgrounds[i] = al_load_bitmap(path);
+        game->sprites.backgrounds[i] = NULL;
     }
-    game->sprites.bg_escadaria = al_load_bitmap("assets/sprites/background/escadaria.jpg");
-    if (!game->sprites.bg_escadaria) {
-        game->sprites.bg_escadaria = al_load_bitmap("../assets/sprites/background/escadaria.jpg");
+
+    // Sala 0: Limpeza
+    game->sprites.backgrounds[0] = al_load_bitmap("assets/sprites/background/fundo_0.png");
+    if (!game->sprites.backgrounds[0]) game->sprites.backgrounds[0] = al_load_bitmap("assets/sprites/background/limpeza.png");
+    if (!game->sprites.backgrounds[0]) {
+        printf("Aviso: Nao foi possivel carregar background de limpeza ('assets/sprites/background/fundo_0.png'). Usando placeholder.\n");
     }
+
+    // Sala 1: Armazem geral
+    game->sprites.backgrounds[1] = al_load_bitmap("assets/sprites/background/armazem.png");
+    if (!game->sprites.backgrounds[1]) game->sprites.backgrounds[1] = al_load_bitmap("assets/sprites/background/fundo_1.png");
+    if (!game->sprites.backgrounds[1]) {
+        printf("Aviso: Nao foi possivel carregar background de armazem ('assets/sprites/background/armazem.png'). Usando placeholder.\n");
+    }
+
+    // Sala 4: Deposito quimico
+    game->sprites.backgrounds[4] = al_load_bitmap("assets/sprites/background/deposito.jpg");
+    if (!game->sprites.backgrounds[4]) {
+        printf("Aviso: Nao foi possivel carregar background de deposito ('assets/sprites/background/deposito.jpg'). Usando placeholder.\n");
+    }
+
+    // Sala 9: Entrada/saida de carga
+    game->sprites.backgrounds[9] = al_load_bitmap("assets/sprites/background/carga.jpg");
+    if (!game->sprites.backgrounds[9]) {
+        printf("Aviso: Nao foi possivel carregar background de carga ('assets/sprites/background/carga.jpg'). Usando placeholder.\n");
+    }
+
+    // Sala 10: Estufa / Reciclagem
+    game->sprites.backgrounds[10] = al_load_bitmap("assets/sprites/background/estufa.jpg");
+    if (!game->sprites.backgrounds[10]) {
+        printf("Aviso: Nao foi possivel carregar background de estufa ('assets/sprites/background/estufa.jpg'). Usando placeholder.\n");
+    }
+
+    // Sala 11: Eletrica
+    game->sprites.backgrounds[11] = al_load_bitmap("assets/sprites/background/eletrica.jpg");
+    if (!game->sprites.backgrounds[11]) {
+        printf("Aviso: Nao foi possivel carregar background de eletrica ('assets/sprites/background/eletrica.jpg'). Usando placeholder.\n");
+    }
+
+    // Background dos HUBs (Halls centrais de descanso/elevador)
+    game->sprites.bg_hub = carregar_sprite_seguro("assets/sprites/background/hub.png");
+
+    game->sprites.bg_escadaria = carregar_sprite_seguro("assets/sprites/background/escadaria.jpg");
     if (!game->sprites.bg_escadaria) {
         fprintf(stderr, "ERRO: Imagem 'assets/sprites/background/escadaria.jpg' nao foi encontrada!\n");
     }
@@ -201,6 +378,8 @@ bool game_init(Game *game) {
     game->faxineiro.possui_arma = false;
     game->faxineiro.possui_mop = false;
     game->faxineiro.possui_soprador = false;
+    game->faxineiro.possui_ima = false;
+    game->faxineiro.ima_ativo = false;
     game->faxineiro.escalando = false;
     game->faxineiro.arma_equipada = ARMA_NENHUMA;
     game->faxineiro.arma_slot_1 = ARMA_NENHUMA;
@@ -211,7 +390,7 @@ bool game_init(Game *game) {
     game->faxineiro.barra_bateria = 100.0f;
     game->faxineiro.refil_agua_qtd = 0;
     game->faxineiro.bateria_qtd = 0;
-    game->faxineiro.possui_scanner = false;
+    game->faxineiro.possui_scanner = true;
     game->faxineiro.scanner_ativo = false;
     game->faxineiro.timer_dano = 0;
     game->faxineiro.timer_efeito_termico = 0;
@@ -271,12 +450,12 @@ bool game_init(Game *game) {
 
         // Sala 2: Hall 5 (Andar 5) - 1 saida de emergencia para Escadaria 5 (30)
         { 0, 158, 64, 96, 2, 1, false, 0, 0 },
-        { 320, 158, 64, 96, 2, 30, false, 0, 1 },
+        { 330, 158, 64, 96, 2, 30, false, 0, 1 },
         { 416, 158, 64, 96, 2, 4, false, 0, 0 },
 
         // Sala 3: Hall 4 (Andar 4) - 1 saida de emergencia para Escadaria 4 (29)
         { 0, 158, 64, 96, 3, 7, false, 0, 0 },
-        { 320, 158, 64, 96, 3, 29, false, 0, 1 },
+        { 330, 158, 64, 96, 3, 29, false, 0, 1 },
         { 416, 158, 64, 96, 3, 8, false, 0, 0 },
 
         // Sala 4: Deposito quimico (Andar 5)
@@ -285,12 +464,12 @@ bool game_init(Game *game) {
 
         // Sala 5: Hall 6 (Andar 6) - 1 saida de emergencia para Escadaria 6 (31)
         { 0, 158, 64, 96, 5, 10, false, 0, 0 },
-        { 320, 158, 64, 96, 5, 31, false, 0, 1 },
+        { 330, 158, 64, 96, 5, 31, false, 0, 1 },
         { 416, 158, 64, 96, 5, 11, false, 0, 0 },
 
         // Sala 6: Hall 3 (Andar 3) - 1 saida de emergencia para Escadaria 3 (28)
         { 0, 158, 64, 96, 6, 13, false, 0, 0 },
-        { 320, 158, 64, 96, 6, 28, false, 0, 1 },
+        { 330, 158, 64, 96, 6, 28, false, 0, 1 },
         { 416, 158, 64, 96, 6, 14, false, 0, 0 },
 
         // Sala 7: Lab solidos (Andar 4)
@@ -310,7 +489,7 @@ bool game_init(Game *game) {
 
         // Sala 12: Hall 2 (Andar 2) - 1 saida de emergencia para Escadaria 2 (27)
         { 0, 158, 64, 96, 12, 16, false, 0, 0 },
-        { 320, 158, 64, 96, 12, 27, false, 0, 1 },
+        { 330, 158, 64, 96, 12, 27, false, 0, 1 },
         { 416, 158, 64, 96, 12, 17, false, 0, 0 },
 
         // Sala 13: Lab liquidos (Andar 3)
@@ -323,7 +502,7 @@ bool game_init(Game *game) {
         { 0, 158, 64, 96, 15, 19, false, 0, 0 },
         { 96, 158, 64, 96, 15, 18, false, 0, 0 },
         { 208, 158, 64, 96, 15, 20, false, 0, 0 },
-        { 320, 158, 64, 96, 15, 26, false, 0, 1 },
+        { 330, 158, 64, 96, 15, 26, false, 0, 1 },
         { 416, 158, 64, 96, 15, 21, false, 0, 0 },
 
         // Sala 16: Lab gasosos (Andar 2)
@@ -403,29 +582,23 @@ bool game_init(Game *game) {
     for (int i = 0; i < TOTAL_ESCADAS; i++) game->mundo_escadas[i] = temp_escada[i];
 
     Elevador temp_elevador[TOTAL_ELEVADORES] = {
-        // Sala 2: Hall 5 (Andar 5)
-        { 96, 150, 96, 104, 2, ELEVADOR_INDUSTRIAL },
-        { 224, 158, 56, 96, 2, ELEVADOR_SOCIAL },
+        // Sala 2: Hall 5 (Andar 5) - Elevador de carga posicionado a direita (X=224) liberando parede esquerda
+        { 224, 150, 96, 104, 2, ELEVADOR_INDUSTRIAL },
         // Sala 3: Hall 4 (Andar 4)
-        { 96, 150, 96, 104, 3, ELEVADOR_INDUSTRIAL },
-        { 224, 158, 56, 96, 3, ELEVADOR_SOCIAL },
+        { 224, 150, 96, 104, 3, ELEVADOR_INDUSTRIAL },
         // Sala 5: Hall 6 (Andar 6)
-        { 96, 150, 96, 104, 5, ELEVADOR_INDUSTRIAL },
-        { 224, 158, 56, 96, 5, ELEVADOR_SOCIAL },
+        { 224, 150, 96, 104, 5, ELEVADOR_INDUSTRIAL },
         // Sala 6: Hall 3 (Andar 3)
-        { 96, 150, 96, 104, 6, ELEVADOR_INDUSTRIAL },
-        { 224, 158, 56, 96, 6, ELEVADOR_SOCIAL },
+        { 224, 150, 96, 104, 6, ELEVADOR_INDUSTRIAL },
         // Sala 12: Hall 2 (Andar 2)
-        { 96, 150, 96, 104, 12, ELEVADOR_INDUSTRIAL },
-        { 224, 158, 56, 96, 12, ELEVADOR_SOCIAL },
+        { 224, 150, 96, 104, 12, ELEVADOR_INDUSTRIAL },
         // Sala 15: Hall 1 (Andar 1)
-        { 162, 150, 44, 104, 15, ELEVADOR_INDUSTRIAL },
-        { 276, 158, 38, 96, 15, ELEVADOR_SOCIAL }
+        { 276, 150, 44, 104, 15, ELEVADOR_INDUSTRIAL }
     };
     for (int i = 0; i < TOTAL_ELEVADORES; i++) game->mundo_elevadores[i] = temp_elevador[i];
     for (int i = 0; i < MAX_TEXTOS_FLUTUANTES; i++) game->textos_flutuantes[i].ativo = false;
 
-    game->arma_mop = (Item){ 62.0, 127.0, 0.0, 30.0, true, 0, NULL };
+    game->arma_mop = (Item){ 62.0, 127.0, 0.0, 30.0, true, 0, NULL, 0.0f };
     game->arma_mop.sprite = carregar_sprite_seguro("assets/sprites/mop.png");
 
     game->sprites.sprite_bateria = carregar_sprite_seguro("assets/sprites/bateria.png");
@@ -439,13 +612,44 @@ bool game_init(Game *game) {
     game->sprites.sprite_scanner = carregar_sprite_seguro("assets/sprites/scanner.png");
     game->sprites.sprite_anti_radiacao = carregar_sprite_seguro("assets/sprites/anti-radiacao.png");
 
-    game->arma_soprador = (Item){ 80.0f, 127.0f, 0.0f, 30.0f, true, 0, game->sprites.sprite_soprador };
+    game->sprites.sprite_aura_antirad = al_load_bitmap("assets/sprites/aura_anti-radiacao.png");
+    if (!game->sprites.sprite_aura_antirad) {
+        game->sprites.sprite_aura_antirad = al_load_bitmap("assets/sprites/aura_anti_radiacao.png");
+    }
+    if (!game->sprites.sprite_aura_antirad) {
+        printf("ERRO: Nao foi possivel carregar assets/sprites/aura_anti-radiacao.png\n");
+    }
+
+    game->sprites.sprite_aura_medkit = al_load_bitmap("assets/sprites/aura_medkit.png");
+    if (!game->sprites.sprite_aura_medkit) {
+        printf("ERRO: Nao foi possivel carregar assets/sprites/aura_medkit.png\n");
+    }
+
+    game->sprites.sprite_aura_bateria = al_load_bitmap("assets/sprites/aura_bateria.png");
+    if (!game->sprites.sprite_aura_bateria) {
+        printf("ERRO: Nao foi possivel carregar assets/sprites/aura_bateria.png\n");
+    }
+
+    game->sprites.sprite_aura_refil = al_load_bitmap("assets/sprites/aura_refil.png");
+    if (!game->sprites.sprite_aura_refil) {
+        printf("ERRO: Nao foi possivel carregar assets/sprites/aura_refil.png\n");
+    }
+
+    game->sprites.sprite_aura_equipavel = al_load_bitmap("assets/sprites/aura_equipavel.png");
+    if (!game->sprites.sprite_aura_equipavel) {
+        printf("ERRO: Nao foi possivel carregar assets/sprites/aura_equipavel.png\n");
+    }
+
+    game->sprites.sprite_mini_mapa = al_load_bitmap("assets/sprites/mini_mapa.png");
+    game->sprites.sprite_mapa = al_load_bitmap("assets/sprites/mapa.png");
+
+    game->arma_soprador = (Item){ -100.0f, -100.0f, 0.0f, 30.0f, false, -1, game->sprites.sprite_soprador, 0.0f };
+    game->arma_ima = (Item){ 420.0f, 254.0f, 0.0f, 30.0f, true, 11, NULL, 0.0f };
     game->soprador = (Soprador){ 0.0f, 0.0f, 34.0f, 16.0f, false };
-    game->refil_agua = (Coletavel){ 100.0f, 115.0f, 12.0f, 12.0f, 0, true };
-    game->bateria = (Coletavel){ 120.0f, 115.0f, 12.0f, 12.0f, 0, true };
-    game->kit_medico = (Coletavel){ 140.0f, 115.0f, 12.0f, 12.0f, 0, true };
-    game->item_scanner = (Coletavel){ 160.0f, 115.0f, 12.0f, 12.0f, 0, true };
-    game->pilula_antirad = (Coletavel){ 215.0f, 115.0f, 12.0f, 12.0f, 0, true };
+    configurar_itens_mapa_padrao(game);
+    game->puzzle_eletrica_resolvido = false;
+    game->terminal_sala9_aberto = false;
+    game->mapa_estacao_aberto = false;
 
     game->modo_scanner = SCANNER_FECHADO;
     for (int i = 0; i <= MAX_ELEMENTOS; i++) {
@@ -466,14 +670,16 @@ bool game_init(Game *game) {
     game->anomalia.raio_visao = 180.0f;
     sortear_e_configurar_anomalia_fase1(&game->anomalia);
 
+    memset(&game->inimigo_eletrica, 0, sizeof(Inimigo));
+    sortear_e_configurar_inimigo_eletrica(&game->inimigo_eletrica);
+
+    memset(&game->inimigo_escadaria5, 0, sizeof(Inimigo));
+    sortear_e_configurar_inimigo_escadaria5(&game->inimigo_escadaria5);
+
     for (int i = 0; i < 5; i++) {
         char path[96];
         snprintf(path, sizeof(path), "assets/sprites/golem_termossensivel_%d.png", i + 1);
         game->anomalia.sprites_normal[i] = al_load_bitmap(path);
-        if (!game->anomalia.sprites_normal[i]) {
-            snprintf(path, sizeof(path), "../assets/sprites/golem_termossensivel_%d.png", i + 1);
-            game->anomalia.sprites_normal[i] = al_load_bitmap(path);
-        }
         if (!game->anomalia.sprites_normal[i]) {
             snprintf(path, sizeof(path), "assets/sprites/galio_%d.png", i + 1);
             game->anomalia.sprites_normal[i] = carregar_sprite_seguro(path);
@@ -482,19 +688,27 @@ bool game_init(Game *game) {
         snprintf(path, sizeof(path), "assets/sprites/golem_termossensivel_%d_bre.png", i + 1);
         game->anomalia.sprites_bre[i] = al_load_bitmap(path);
         if (!game->anomalia.sprites_bre[i]) {
-            snprintf(path, sizeof(path), "../assets/sprites/golem_termossensivel_%d_bre.png", i + 1);
-            game->anomalia.sprites_bre[i] = al_load_bitmap(path);
-        }
-        if (!game->anomalia.sprites_bre[i]) {
             snprintf(path, sizeof(path), "assets/sprites/galio_%d_bre.png", i + 1);
             game->anomalia.sprites_bre[i] = carregar_sprite_seguro(path);
         }
+
+        game->inimigo_eletrica.sprites_normal[i] = game->anomalia.sprites_normal[i];
+        game->inimigo_eletrica.sprites_bre[i] = game->anomalia.sprites_bre[i];
+        game->inimigo_escadaria5.sprites_normal[i] = game->anomalia.sprites_normal[i];
+        game->inimigo_escadaria5.sprites_bre[i] = game->anomalia.sprites_bre[i];
     }
     game->anomalia.sprite_olho = carregar_sprite_seguro("assets/sprites/olho.png");
     game->anomalia.sprite_olho_m = carregar_sprite_seguro("assets/sprites/olho_m.png");
+    game->inimigo_eletrica.sprite_olho = game->anomalia.sprite_olho;
+    game->inimigo_eletrica.sprite_olho_m = game->anomalia.sprite_olho_m;
+    game->inimigo_escadaria5.sprite_olho = game->anomalia.sprite_olho;
+    game->inimigo_escadaria5.sprite_olho_m = game->anomalia.sprite_olho_m;
 
     for (int i = 0; i < MAX_PROJETEIS; i++) game->projeteis[i].ativo = false;
-    for (int p = 0; p < MAX_PARTICULAS; p++) game->particulas[p].vida = 0.0f;
+    for (int p = 0; p < MAX_PARTICULAS; p++) {
+        game->particulas[p].vida = 0.0f;
+        game->particulas[p].ativa = false;
+    }
     for (int m = 0; m < MAX_MARCAS_FULIGEM; m++) game->marcas_fuligem[m].ativo = false;
 
     game->timer = al_create_timer(1.0 / FPS);
@@ -539,9 +753,10 @@ void game_run(Game *game) {
         if (evento.type == ALLEGRO_EVENT_DISPLAY_CLOSE) {
             if ((game->estado_jogo == ESTADO_JOGANDO || game->estado_jogo == ESTADO_PAUSADO) && !game->faxineiro.morreu) {
                 salvar_jogo(game->nome_jogador, game->sala_atual, &game->faxineiro,
-                            &game->arma_mop, &game->arma_soprador,
-                            &game->refil_agua, &game->bateria, &game->kit_medico,
-                            &game->anomalia);
+                            &game->arma_mop, &game->arma_soprador, &game->arma_ima,
+                            game->refis_agua, game->baterias, &game->kit_medico,
+                            &game->anomalia, &game->inimigo_eletrica, &game->inimigo_escadaria5,
+                            game->puzzle_eletrica_resolvido);
             }
             game->rodando = false;
         }
@@ -609,12 +824,20 @@ void game_run(Game *game) {
                         FILE *f_chk = fopen("save.dat", "rb");
                         if (f_chk) {
                             fclose(f_chk);
+                            configurar_itens_mapa_padrao(game);
+                            game->puzzle_eletrica_resolvido = false;
+                            game->terminal_sala9_aberto = false;
+                            game->mapa_estacao_aberto = false;
+                            sortear_e_configurar_inimigo_eletrica(&game->inimigo_eletrica);
+                            sortear_e_configurar_inimigo_escadaria5(&game->inimigo_escadaria5);
                             if (carregar_jogo(game->nome_jogador, &game->sala_atual, &game->faxineiro,
-                                              &game->arma_mop, &game->arma_soprador,
-                                              &game->refil_agua, &game->bateria, &game->kit_medico,
-                                              &game->anomalia)) {
-                                game->pilula_antirad = (Coletavel){ 215.0f, 115.0f, 12.0f, 12.0f, 0, true };
+                                              &game->arma_mop, &game->arma_soprador, &game->arma_ima,
+                                              game->refis_agua, game->baterias, &game->kit_medico,
+                                              &game->anomalia, &game->inimigo_eletrica, &game->inimigo_escadaria5,
+                                              &game->puzzle_eletrica_resolvido)) {
+                                game->pilula_antirad = (Coletavel){ 215.0f, 115.0f, 12.0f, 12.0f, 0, true, 0.0f };
                                 game->soprador.ativo = false;
+                                game->faxineiro.ima_ativo = false;
                                 game->alpha_game_over = 0.0f;
                                 game->opcao_game_over = 0;
                                 game->estado_fade = 0;
@@ -718,12 +941,18 @@ void game_run(Game *game) {
                     }
                 } else {
                     if (evento.keyboard.keycode == ALLEGRO_KEY_ESCAPE) {
-                        salvar_jogo(game->nome_jogador, game->sala_atual, &game->faxineiro,
-                                    &game->arma_mop, &game->arma_soprador,
-                                    &game->refil_agua, &game->bateria, &game->kit_medico,
-                                    &game->anomalia);
-                        game->estado_jogo = ESTADO_PAUSADO;
-                        game->opcao_pause = 0;
+                        if (game->terminal_sala9_aberto || game->mapa_estacao_aberto) {
+                            game->terminal_sala9_aberto = false;
+                            game->mapa_estacao_aberto = false;
+                        } else {
+                            salvar_jogo(game->nome_jogador, game->sala_atual, &game->faxineiro,
+                                        &game->arma_mop, &game->arma_soprador, &game->arma_ima,
+                                        game->refis_agua, game->baterias, &game->kit_medico,
+                                        &game->anomalia, &game->inimigo_eletrica, &game->inimigo_escadaria5,
+                                        game->puzzle_eletrica_resolvido);
+                            game->estado_jogo = ESTADO_PAUSADO;
+                            game->opcao_pause = 0;
+                        }
                     }
                     else if (evento.keyboard.keycode == game->controles.tecla_pular) game->input.pulo = true;
                     else if (evento.keyboard.keycode == game->controles.tecla_esquerda) game->input.eixo_x = -1.0;
@@ -747,28 +976,28 @@ void game_run(Game *game) {
                         }
                     }
                     else if (evento.keyboard.keycode == ALLEGRO_KEY_T) {
-                        if (game->faxineiro.possui_scanner) {
-                            game->faxineiro.scanner_ativo = !game->faxineiro.scanner_ativo;
-                            if (game->faxineiro.scanner_ativo) {
-                                bool tem_inimigo_desconhecido = false;
-                                int inimigo_id = 0;
-                                if (game->anomalia.ativo && game->anomalia.sala_origem == game->sala_atual && game->anomalia.numero_atomico > 0) {
-                                    inimigo_id = game->anomalia.numero_atomico;
-                                    if (!game->descoberto_run[inimigo_id]) {
-                                        tem_inimigo_desconhecido = true;
-                                    }
+                        game->faxineiro.possui_scanner = true;
+                        game->faxineiro.scanner_ativo = !game->faxineiro.scanner_ativo;
+                        if (game->faxineiro.scanner_ativo) {
+                            bool tem_inimigo_desconhecido = false;
+                            int inimigo_id = 0;
+                            Inimigo *inimigo_sala = obter_inimigo_da_sala(game, game->sala_atual);
+                            if (inimigo_sala->ativo && inimigo_sala->sala_origem == game->sala_atual && inimigo_sala->numero_atomico > 0) {
+                                inimigo_id = inimigo_sala->numero_atomico;
+                                if (!game->descoberto_run[inimigo_id]) {
+                                    tem_inimigo_desconhecido = true;
                                 }
-                                if (tem_inimigo_desconhecido) {
-                                    game->modo_scanner = SCANNER_ESCANEANDO;
-                                    game->elemento_foco_id = inimigo_id;
-                                    game->tempo_scan = 3.0f;
-                                } else {
-                                    game->modo_scanner = SCANNER_MENU;
-                                    game->tempo_scan = 0.0f;
-                                }
-                            } else {
-                                game->modo_scanner = SCANNER_FECHADO;
                             }
+                            if (tem_inimigo_desconhecido) {
+                                game->modo_scanner = SCANNER_ESCANEANDO;
+                                game->elemento_foco_id = inimigo_id;
+                                game->tempo_scan = 3.0f;
+                            } else {
+                                game->modo_scanner = SCANNER_MENU;
+                                game->tempo_scan = 0.0f;
+                            }
+                        } else {
+                            game->modo_scanner = SCANNER_FECHADO;
                         }
                     }
                 }
@@ -788,15 +1017,17 @@ void game_run(Game *game) {
                         game->estado_jogo = ESTADO_JOGANDO;
                     } else if (game->opcao_pause == 1) {
                         salvar_jogo(game->nome_jogador, game->sala_atual, &game->faxineiro,
-                                    &game->arma_mop, &game->arma_soprador,
-                                    &game->refil_agua, &game->bateria, &game->kit_medico,
-                                    &game->anomalia);
+                                    &game->arma_mop, &game->arma_soprador, &game->arma_ima,
+                                    game->refis_agua, game->baterias, &game->kit_medico,
+                                    &game->anomalia, &game->inimigo_eletrica, &game->inimigo_escadaria5,
+                                    game->puzzle_eletrica_resolvido);
                         game->estado_jogo = ESTADO_MENU_PRINCIPAL;
                     } else if (game->opcao_pause == 2) {
                         salvar_jogo(game->nome_jogador, game->sala_atual, &game->faxineiro,
-                                    &game->arma_mop, &game->arma_soprador,
-                                    &game->refil_agua, &game->bateria, &game->kit_medico,
-                                    &game->anomalia);
+                                    &game->arma_mop, &game->arma_soprador, &game->arma_ima,
+                                    game->refis_agua, game->baterias, &game->kit_medico,
+                                    &game->anomalia, &game->inimigo_eletrica, &game->inimigo_escadaria5,
+                                    game->puzzle_eletrica_resolvido);
                         game->rodando = false;
                     }
                 }
@@ -975,12 +1206,20 @@ void game_run(Game *game) {
                             FILE *f_chk = fopen("save.dat", "rb");
                             if (f_chk) {
                                 fclose(f_chk);
+                                configurar_itens_mapa_padrao(game);
+                                game->puzzle_eletrica_resolvido = false;
+                                game->terminal_sala9_aberto = false;
+                                game->mapa_estacao_aberto = false;
+                                sortear_e_configurar_inimigo_eletrica(&game->inimigo_eletrica);
+                                sortear_e_configurar_inimigo_escadaria5(&game->inimigo_escadaria5);
                                 if (carregar_jogo(game->nome_jogador, &game->sala_atual, &game->faxineiro,
-                                                  &game->arma_mop, &game->arma_soprador,
-                                                  &game->refil_agua, &game->bateria, &game->kit_medico,
-                                                  &game->anomalia)) {
-                                    game->pilula_antirad = (Coletavel){ 215.0f, 115.0f, 12.0f, 12.0f, 0, true };
+                                                  &game->arma_mop, &game->arma_soprador, &game->arma_ima,
+                                                  game->refis_agua, game->baterias, &game->kit_medico,
+                                                  &game->anomalia, &game->inimigo_eletrica, &game->inimigo_escadaria5,
+                                                  &game->puzzle_eletrica_resolvido)) {
+                                    game->pilula_antirad = (Coletavel){ 215.0f, 115.0f, 12.0f, 12.0f, 0, true, 0.0f };
                                     game->soprador.ativo = false;
+                                    game->faxineiro.ima_ativo = false;
                                     game->alpha_game_over = 0.0f;
                                     game->opcao_game_over = 0;
                                     game->estado_fade = 0;
@@ -1018,9 +1257,10 @@ void game_run(Game *game) {
                         game->descobridor_global[i][0] = '\0';
                         game->descoberto_run[i] = false;
                     }
+                    resetar_aparicoes_tabela();
                     salvar_progresso_tabela(game->descoberto_global, game->descobridor_global, game->novo_na_tabela);
                     game->elemento_tabela_selecionado = 1;
-                    printf("[Tabela Periodica] Banco quimico resetado com sucesso!\n");
+                    printf("[Tabela Periodica] Banco quimico e raridade de aparicoes resetados com sucesso!\n");
                 } else {
                     int z_clicado = tabela_periodica_obter_elemento_clicado(mapa_mouse_x, mapa_mouse_y);
                     if (z_clicado >= 0 && z_clicado <= MAX_ELEMENTOS) {
@@ -1068,15 +1308,17 @@ void game_run(Game *game) {
                             game->estado_jogo = ESTADO_JOGANDO;
                         } else if (game->opcao_pause == 1) {
                             salvar_jogo(game->nome_jogador, game->sala_atual, &game->faxineiro,
-                                        &game->arma_mop, &game->arma_soprador,
-                                        &game->refil_agua, &game->bateria, &game->kit_medico,
-                                        &game->anomalia);
+                                        &game->arma_mop, &game->arma_soprador, &game->arma_ima,
+                                        game->refis_agua, game->baterias, &game->kit_medico,
+                                        &game->anomalia, &game->inimigo_eletrica, &game->inimigo_escadaria5,
+                                        game->puzzle_eletrica_resolvido);
                             game->estado_jogo = ESTADO_MENU_PRINCIPAL;
                         } else if (game->opcao_pause == 2) {
                             salvar_jogo(game->nome_jogador, game->sala_atual, &game->faxineiro,
-                                        &game->arma_mop, &game->arma_soprador,
-                                        &game->refil_agua, &game->bateria, &game->kit_medico,
-                                        &game->anomalia);
+                                        &game->arma_mop, &game->arma_soprador, &game->arma_ima,
+                                        game->refis_agua, game->baterias, &game->kit_medico,
+                                        &game->anomalia, &game->inimigo_eletrica, &game->inimigo_escadaria5,
+                                        game->puzzle_eletrica_resolvido);
                             game->rodando = false;
                         }
                         break;
@@ -1114,6 +1356,14 @@ void game_run(Game *game) {
                 game->anomalia.recebendo_calor_jogador = false;
                 game->anomalia.recebendo_calor_soprador = false;
 
+                game->inimigo_eletrica.recebendo_calor = false;
+                game->inimigo_eletrica.recebendo_calor_jogador = false;
+                game->inimigo_eletrica.recebendo_calor_soprador = false;
+
+                game->inimigo_escadaria5.recebendo_calor = false;
+                game->inimigo_escadaria5.recebendo_calor_jogador = false;
+                game->inimigo_escadaria5.recebendo_calor_soprador = false;
+
                 if (game->sala_atual == 1) {
                     float player_left = game->faxineiro.x - game->faxineiro.w / 2.0;
                     float player_right = game->faxineiro.x + game->faxineiro.w / 2.0;
@@ -1146,13 +1396,18 @@ void game_run(Game *game) {
                         game->faxineiro.vel_y = 0;
                         game->faxineiro.no_chao = true;
                         game->faxineiro.escalando = false;
+                        game->terminal_sala9_aberto = false;
                         for (int t = 0; t < MAX_TEXTOS_FLUTUANTES; t++) game->textos_flutuantes[t].ativo = false;
-                        for (int p = 0; p < MAX_PARTICULAS; p++) game->particulas[p].vida = 0.0f;
+                        for (int p = 0; p < MAX_PARTICULAS; p++) {
+                            game->particulas[p].vida = 0.0f;
+                            game->particulas[p].ativa = false;
+                        }
                         if (!game->faxineiro.morreu) {
                             salvar_jogo(game->nome_jogador, game->sala_atual, &game->faxineiro,
-                                        &game->arma_mop, &game->arma_soprador,
-                                        &game->refil_agua, &game->bateria, &game->kit_medico,
-                                        &game->anomalia);
+                                        &game->arma_mop, &game->arma_soprador, &game->arma_ima,
+                                        game->refis_agua, game->baterias, &game->kit_medico,
+                                        &game->anomalia, &game->inimigo_eletrica, &game->inimigo_escadaria5,
+                                        game->puzzle_eletrica_resolvido);
                         }
                     }
                     if (game->timer_fade >= 60) game->estado_fade = 3;
@@ -1190,6 +1445,20 @@ void game_run(Game *game) {
                     }
                 }
 
+                if (game->arma_ima.no_chao && game->arma_ima.sala_origem == game->sala_atual) {
+                    game->arma_ima.vel_y += GRAVIDADE;
+                    game->arma_ima.y += game->arma_ima.vel_y;
+                    float largura_ima_sprite = game->arma_ima.sprite ? al_get_bitmap_width(game->arma_ima.sprite) : 10.0f;
+                    for (int p = 0; p < TOTAL_PLATAFORMAS; p++) {
+                        if (game->mundo_plataformas[p].sala != game->sala_atual) continue;
+                        Plataforma plat = game->mundo_plataformas[p];
+                        if ((game->arma_ima.x + largura_ima_sprite / 2 > plat.x) && (game->arma_ima.x - largura_ima_sprite / 2 < plat.x + plat.w) &&
+                            (game->arma_ima.y >= plat.y) && (game->arma_ima.y - game->arma_ima.vel_y <= plat.y + 5.0)) {
+                            game->arma_ima.y = plat.y; game->arma_ima.vel_y = 0; break;
+                        }
+                    }
+                }
+
                 if (game->modo_scanner == SCANNER_ESCANEANDO) {
                     game->tempo_scan -= (1.0f / (float)FPS);
                     if (game->tempo_scan <= 0.0f) {
@@ -1215,14 +1484,18 @@ void game_run(Game *game) {
                     game->modo_scanner = SCANNER_FECHADO;
                 }
 
-                atualizar_jogador(&game->faxineiro, &game->input, &game->arma_mop, &game->arma_soprador,
-                                  &game->soprador, &game->refil_agua, &game->bateria, &game->kit_medico,
+                Inimigo *inimigo_sala = obter_inimigo_da_sala(game, game->sala_atual);
+
+                atualizar_jogador(&game->faxineiro, &game->input, &game->arma_mop, &game->arma_soprador, &game->arma_ima,
+                                  &game->soprador, game->refis_agua, TOTAL_REFIS_MAPA,
+                                  game->baterias, TOTAL_BATERIAS_MAPA, &game->kit_medico,
                                   &game->item_scanner, &game->pilula_antirad,
-                                  &game->anomalia, game->mundo_plataformas, TOTAL_PLATAFORMAS,
+                                  inimigo_sala, game->mundo_plataformas, TOTAL_PLATAFORMAS,
                                   game->mundo_escadas, TOTAL_ESCADAS, game->mundo_portas, TOTAL_PORTAS,
                                   game->projeteis, MAX_PROJETEIS, game->particulas, MAX_PARTICULAS,
                                   game->textos_flutuantes, MAX_TEXTOS_FLUTUANTES,
-                                  &game->sala_atual, &game->estado_fade, &game->proxima_sala, &game->proximo_x, &game->proximo_chao_y);
+                                  &game->sala_atual, &game->estado_fade, &game->proxima_sala, &game->proximo_x, &game->proximo_chao_y,
+                                  game->puzzle_eletrica_resolvido, &game->terminal_sala9_aberto, &game->mapa_estacao_aberto);
 
                 if (game->estado_fade == 0 && game->input.acao_entrar && !game->faxineiro.escalando) {
                     float player_left = game->faxineiro.x - game->faxineiro.body_w / 2.0f;
@@ -1276,12 +1549,13 @@ void game_run(Game *game) {
                     }
                 }
 
-                atualizar_inimigo(&game->anomalia, &game->faxineiro,
+                atualizar_inimigo(inimigo_sala, &game->faxineiro,
                                   game->mundo_plataformas, TOTAL_PLATAFORMAS, game->mundo_escadas, TOTAL_ESCADAS,
                                   game->sala_atual, game->estado_fade, game->projeteis, MAX_PROJETEIS,
                                   game->particulas, MAX_PARTICULAS,
                                   game->marcas_fuligem, MAX_MARCAS_FULIGEM,
-                                  game->textos_flutuantes, MAX_TEXTOS_FLUTUANTES);
+                                  game->textos_flutuantes, MAX_TEXTOS_FLUTUANTES,
+                                  &game->puzzle_eletrica_resolvido);
                 atualizar_particulas(game->particulas, MAX_PARTICULAS);
 
                 if (game->faxineiro.morreu) {
@@ -1317,9 +1591,12 @@ void game_run(Game *game) {
                                                &game->anomalia, game->fonte);
             }
             else if (game->estado_jogo == ESTADO_JOGANDO || game->estado_jogo == ESTADO_PAUSADO) {
+                Inimigo *inimigo_sala = obter_inimigo_da_sala(game, game->sala_atual);
                 al_use_transform(&camera_jogo);
-                desenhar_mundo(game->sala_atual, &game->faxineiro, &game->anomalia, &game->arma_mop, &game->arma_soprador,
-                               &game->soprador, &game->refil_agua, &game->bateria, &game->kit_medico,
+                desenhar_mundo(game->sala_atual, &game->faxineiro, inimigo_sala,
+                               &game->arma_mop, &game->arma_soprador, &game->arma_ima,
+                               &game->soprador, game->refis_agua, TOTAL_REFIS_MAPA,
+                               game->baterias, TOTAL_BATERIAS_MAPA, &game->kit_medico,
                                &game->item_scanner, &game->pilula_antirad,
                                game->projeteis, MAX_PROJETEIS, game->particulas, MAX_PARTICULAS,
                                game->marcas_fuligem, MAX_MARCAS_FULIGEM,
@@ -1329,6 +1606,7 @@ void game_run(Game *game) {
                                &game->sprites, game->prop_na_frente, game->estado_fade, game->alpha_fade,
                                game->alpha_game_over, game->opcao_game_over,
                                game->modo_scanner, game->tempo_scan, game->elemento_foco_id, game->descoberto_run,
+                               game->puzzle_eletrica_resolvido, game->terminal_sala9_aberto, game->mapa_estacao_aberto,
                                game->mostrar_hitbox, game->fonte, largura_camera, altura_camera);
 
                 if (game->estado_jogo == ESTADO_PAUSADO) {
@@ -1368,6 +1646,7 @@ void game_cleanup(Game *game) {
     for (int i = 0; i < MAX_SALAS; i++) {
         if (game->sprites.backgrounds[i]) al_destroy_bitmap(game->sprites.backgrounds[i]);
     }
+    if (game->sprites.bg_hub) al_destroy_bitmap(game->sprites.bg_hub);
     if (game->sprites.bg_escadaria) al_destroy_bitmap(game->sprites.bg_escadaria);
     if (game->arma_mop.sprite) al_destroy_bitmap(game->arma_mop.sprite);
     if (game->sprites.sprite_bateria) al_destroy_bitmap(game->sprites.sprite_bateria);
@@ -1380,6 +1659,13 @@ void game_cleanup(Game *game) {
     if (game->sprites.sprite_hud_caveira) al_destroy_bitmap(game->sprites.sprite_hud_caveira);
     if (game->sprites.sprite_scanner) al_destroy_bitmap(game->sprites.sprite_scanner);
     if (game->sprites.sprite_anti_radiacao) al_destroy_bitmap(game->sprites.sprite_anti_radiacao);
+    if (game->sprites.sprite_aura_antirad) al_destroy_bitmap(game->sprites.sprite_aura_antirad);
+    if (game->sprites.sprite_aura_medkit) al_destroy_bitmap(game->sprites.sprite_aura_medkit);
+    if (game->sprites.sprite_aura_bateria) al_destroy_bitmap(game->sprites.sprite_aura_bateria);
+    if (game->sprites.sprite_aura_refil) al_destroy_bitmap(game->sprites.sprite_aura_refil);
+    if (game->sprites.sprite_aura_equipavel) al_destroy_bitmap(game->sprites.sprite_aura_equipavel);
+    if (game->sprites.sprite_mini_mapa) al_destroy_bitmap(game->sprites.sprite_mini_mapa);
+    if (game->sprites.sprite_mapa) al_destroy_bitmap(game->sprites.sprite_mapa);
     if (game->fonte) al_destroy_font(game->fonte);
     if (game->timer) al_destroy_timer(game->timer);
     if (game->fila_eventos) al_destroy_event_queue(game->fila_eventos);

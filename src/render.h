@@ -6,6 +6,7 @@
 typedef struct {
     ALLEGRO_BITMAP *backgrounds[MAX_SALAS];
     ALLEGRO_BITMAP *bg_escadaria;
+    ALLEGRO_BITMAP *bg_hub;
     ALLEGRO_BITMAP *sprite_porta_fechada;
     ALLEGRO_BITMAP *sprite_porta_meio;
     ALLEGRO_BITMAP *sprite_porta_aberta;
@@ -26,6 +27,13 @@ typedef struct {
     ALLEGRO_BITMAP *sprite_hud_caveira;
     ALLEGRO_BITMAP *sprite_scanner;
     ALLEGRO_BITMAP *sprite_anti_radiacao;
+    ALLEGRO_BITMAP *sprite_aura_antirad;
+    ALLEGRO_BITMAP *sprite_aura_medkit;
+    ALLEGRO_BITMAP *sprite_aura_bateria;
+    ALLEGRO_BITMAP *sprite_aura_refil;
+    ALLEGRO_BITMAP *sprite_aura_equipavel;
+    ALLEGRO_BITMAP *sprite_mini_mapa;
+    ALLEGRO_BITMAP *sprite_mapa;
 } GameSprites;
 
 bool scanner_posicao_dentro_painel(float mouse_x, float mouse_y);
@@ -50,8 +58,10 @@ void desenhar_icone_refil_agua(float x, float y, ALLEGRO_COLOR cor);
 void desenhar_icone_bateria_guardada(float x, float y, ALLEGRO_COLOR cor);
 void desenhar_hud_jogador(Jogador *faxineiro, GameSprites *sprites);
 
-void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia, Item *arma_mop, Item *arma_soprador,
-                    Soprador *soprador, Coletavel *refil_agua, Coletavel *bateria, Coletavel *kit_medico,
+void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
+                    Item *arma_mop, Item *arma_soprador, Item *arma_ima,
+                    Soprador *soprador, Coletavel *refis_agua, int total_refis,
+                    Coletavel *baterias, int total_baterias, Coletavel *kit_medico,
                     Coletavel *item_scanner, Coletavel *pilula_antirad,
                     Projetil *projeteis, int max_proj, Particula *particulas, int max_particulas,
                     MarcaFuligem *marcas_fuligem, int max_marcas,
@@ -61,6 +71,7 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia, Item 
                     GameSprites *sprites, bool prop_na_frente, int estado_fade, int alpha_fade,
                     float alpha_game_over, int opcao_game_over,
                     int modo_scanner, float tempo_scan, int elemento_foco_id, const bool *elemento_descoberto,
+                    bool puzzle_eletrica_resolvido, bool terminal_sala9_aberto, bool mapa_estacao_aberto,
                     bool mostrar_hitbox, ALLEGRO_FONT *fonte, float largura_camera, float altura_camera);
 
 void desenhar_ui(int estado_jogo, int opcao_menu, int opcao_confirma, int opcao_pause,

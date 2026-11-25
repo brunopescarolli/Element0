@@ -8,6 +8,9 @@ void disparar_arma_jogador(Jogador *faxineiro, Projetil *projeteis, int max_proj
 void atualizar_soprador(Jogador *faxineiro, Soprador *soprador, bool atirando,
                         Particula *particulas, int max_particulas,
                         TextoFlutuante *textos, int max_textos);
+void atualizar_ima(Jogador *faxineiro, bool atirando, Inimigo *anomalia, int sala_atual,
+                   Particula *particulas, int max_particulas,
+                   TextoFlutuante *textos, int max_textos);
 void atualizar_projeteis(Projetil *projeteis, int max_proj, int sala_atual,
                          Plataforma *plataformas, int total_plat, Escada *escadas, int total_escadas,
                          Particula *particulas, int max_particulas);

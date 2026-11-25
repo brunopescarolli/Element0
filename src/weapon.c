@@ -141,9 +141,133 @@ void atualizar_soprador(Jogador *faxineiro, Soprador *soprador, bool atirando,
     }
 }
 
+void atualizar_ima(Jogador *faxineiro, bool atirando, Inimigo *anomalia, int sala_atual,
+                   Particula *particulas, int max_particulas,
+                   TextoFlutuante *textos, int max_textos) {
+    if (faxineiro->arma_equipada == ARMA_IMA && faxineiro->possui_ima && atirando) {
+        if (faxineiro->barra_bateria <= 0.0f && faxineiro->bateria_qtd > 0) {
+            faxineiro->bateria_qtd--;
+            faxineiro->barra_bateria = 100.0f;
+        }
+
+        if (faxineiro->barra_bateria > 0.0f) {
+            faxineiro->ima_ativo = true;
+            float dir_olhar = (faxineiro->direcao_atual == DIR_DIREITA) ? 1.0f : -1.0f;
+
+            // Partículas de linhas/ondas magnéticas convergindo para o ímã
+            if (particulas != NULL && max_particulas > 0 && (rand() % 2 == 0)) {
+                float mao_x = faxineiro->x + (dir_olhar * 14.0f);
+                float mao_y = faxineiro->y - (faxineiro->body_h / 2.0f) + 4.0f;
+                float dist_p = 18.0f + (float)(rand() % 45);
+                float off_y = (((float)(rand() % 200) / 100.0f) - 1.0f) * 10.0f;
+                float px = mao_x + (dir_olhar * dist_p);
+                float py = mao_y + off_y;
+                float vx = -dir_olhar * 1.8f;
+                float vy = -off_y * 0.08f;
+                ALLEGRO_COLOR cor_mag = (rand() % 2 == 0)
+                    ? al_map_rgb(90, 180, 255)
+                    : al_map_rgb(255, 85, 85);
+                instanciar_particula(particulas, max_particulas, px, py, vx, vy, 12.0f, PARTICULA_CHOQUE, cor_mag, 2.0f);
+            }
+
+            if (anomalia && anomalia->ativo && anomalia->sala_origem == sala_atual) {
+                DadosElemento dados_anom = tabela_periodica[anomalia->numero_atomico];
+                bool eh_magnetico = dados_anom.magnetico ||
+                                    (anomalia->tipo_grupo_gameplay == GRUPO_GP_MAGNETICO) ||
+                                    (strcmp(dados_anom.grupo_gameplay, "Magnetico") == 0);
+
+                float dx = anomalia->x - faxineiro->x;
+                float dy = anomalia->y - faxineiro->y;
+                bool na_frente = (dir_olhar > 0.0f)
+                    ? (dx >= -14.0f && dx <= 220.0f)
+                    : (dx <= 14.0f && dx >= -220.0f);
+                if (anomalia->preso_topo_escada && fabsf(dx) <= 45.0f) {
+                    na_frente = true;
+                }
+                bool no_alcance = (na_frente && fabsf(dy) <= 175.0f) || anomalia->sendo_atraido_ima;
+
+                if (eh_magnetico && no_alcance) {
+                    anomalia->sendo_atraido_ima = true;
+                    anomalia->preso_topo_escada = false;
+                    anomalia->vel_x_arremesso = 0.0f;
+                    anomalia->vel_y = 0.0f;
+
+                    float limite_min_sala_x = (sala_atual == 10) ? ESTUFA_PAREDE_INVISIVEL_X : 0.0f;
+                    float limite_sala_x = (sala_atual == 0) ? (LARGURA_MAPA / 2.0f) : LARGURA_MAPA;
+                    float chao_max_y = (sala_atual >= 26 && sala_atual <= 31)
+                        ? 180.0f
+                        : ((sala_atual == 0) ? 127.0f : 254.0f);
+
+                    float dist_segura = (faxineiro->body_w / 2.0f) + (anomalia->w / 2.0f) + 8.0f;
+                    float alvo_x = faxineiro->x + (dir_olhar * dist_segura);
+                    float alvo_y = (faxineiro->y + faxineiro->h / 2.0f) - (anomalia->h / 2.0f) - 2.0f;
+
+                    if (alvo_x - anomalia->w / 2.0f < limite_min_sala_x) alvo_x = limite_min_sala_x + anomalia->w / 2.0f;
+                    if (alvo_x + anomalia->w / 2.0f > limite_sala_x) alvo_x = limite_sala_x - anomalia->w / 2.0f;
+                    if (alvo_y + anomalia->h / 2.0f > chao_max_y) alvo_y = chao_max_y - anomalia->h / 2.0f;
+                    if (alvo_y - anomalia->h / 2.0f < 0.0f) alvo_y = anomalia->h / 2.0f;
+
+                    float diff_x = alvo_x - anomalia->x;
+                    float diff_y = alvo_y - anomalia->y;
+                    float dist_alvo = sqrtf(diff_x * diff_x + diff_y * diff_y);
+                    float vel_atracao = 2.6f;
+
+                    if (dist_alvo > vel_atracao) {
+                        anomalia->x += (diff_x / dist_alvo) * vel_atracao;
+                        anomalia->y += (diff_y / dist_alvo) * vel_atracao;
+                    } else {
+                        anomalia->x = alvo_x;
+                        anomalia->y = alvo_y;
+                    }
+
+                    if (anomalia->x - anomalia->w / 2.0f < limite_min_sala_x) anomalia->x = limite_min_sala_x + anomalia->w / 2.0f;
+                    if (anomalia->x + anomalia->w / 2.0f > limite_sala_x) anomalia->x = limite_sala_x - anomalia->w / 2.0f;
+                    if (anomalia->y + anomalia->h / 2.0f > chao_max_y) anomalia->y = chao_max_y - anomalia->h / 2.0f;
+                    if (anomalia->y - anomalia->h / 2.0f < 0.0f) anomalia->y = anomalia->h / 2.0f;
+                } else {
+                    anomalia->sendo_atraido_ima = false;
+                }
+            }
+
+            // Consumo contínuo de bateria/energia
+            faxineiro->barra_bateria -= (0.45f / 3.0f);
+            if (faxineiro->barra_bateria <= 0.0f) {
+                faxineiro->barra_bateria = 0.0f;
+                if (faxineiro->bateria_qtd <= 0) {
+                    // Se a energia acabar durante o uso, a atração é interrompida automaticamente sem arremessar
+                    faxineiro->ima_ativo = false;
+                    if (anomalia) {
+                        anomalia->sendo_atraido_ima = false;
+                    }
+                }
+            }
+        } else {
+            faxineiro->ima_ativo = false;
+            if (anomalia) {
+                anomalia->sendo_atraido_ima = false;
+            }
+            float player_top = (faxineiro->y + faxineiro->h / 2.0f) - faxineiro->body_h;
+            instanciar_texto_flutuante(textos, max_textos, faxineiro->x, player_top - 10.0f, "* sem bateria *", al_map_rgb(255, 255, 255));
+        }
+    } else {
+        if (anomalia && anomalia->sendo_atraido_ima) {
+            if (faxineiro->arma_equipada == ARMA_IMA && faxineiro->possui_ima && !atirando && !faxineiro->morreu) {
+                // Ao soltar o botão, o inimigo magnético que estava sendo puxado é arremessado na direção do olhar
+                float dir_olhar = (faxineiro->direcao_atual == DIR_DIREITA) ? 1.0f : -1.0f;
+                anomalia->vel_x_arremesso = dir_olhar * 6.5f;
+                anomalia->vel_y = -2.8f;
+                anomalia->no_chao = false;
+            }
+            anomalia->sendo_atraido_ima = false;
+        }
+        faxineiro->ima_ativo = false;
+    }
+}
+
 void atualizar_projeteis(Projetil *projeteis, int max_proj, int sala_atual,
                          Plataforma *plataformas, int total_plat, Escada *escadas, int total_escadas,
                          Particula *particulas, int max_particulas) {
+    float limite_min_x = (sala_atual == 10) ? ESTUFA_PAREDE_INVISIVEL_X : 0.0f;
     float limite_mapa_x = (sala_atual == 0) ? (LARGURA_MAPA / 2.0f) : LARGURA_MAPA;
 
     for (int i = 0; i < max_proj; i++) {
@@ -155,8 +279,8 @@ void atualizar_projeteis(Projetil *projeteis, int max_proj, int sala_atual,
         float impacto_y = projeteis[i].y;
 
         // Colisão com as paredes laterais da sala
-        if (projeteis[i].x - 3.0f <= 0.0f) {
-            impacto_x = 1.0f;
+        if (projeteis[i].x - 3.0f <= limite_min_x) {
+            impacto_x = limite_min_x + 1.0f;
             colidiu = true;
         } else if (projeteis[i].x + 3.0f >= limite_mapa_x) {
             impacto_x = limite_mapa_x - 1.0f;

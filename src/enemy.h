@@ -14,6 +14,7 @@ void atualizar_inimigo(Inimigo *anomalia, Jogador *faxineiro,
                         int sala_atual, int estado_fade, Projetil *projeteis, int max_proj,
                         Particula *particulas, int max_particulas,
                         MarcaFuligem *marcas_fuligem, int max_marcas,
-                        TextoFlutuante *textos, int max_textos);
+                        TextoFlutuante *textos, int max_textos,
+                        bool *puzzle_eletrica_resolvido);
 
 #endif

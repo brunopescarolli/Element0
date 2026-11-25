@@ -23,11 +23,54 @@
 #define MAX_PARTICULAS 500
 #define VELOCIDADE_PROJETIL 6.0
 #define COOLDOWN_TIRO 60
+#define MAX_REFIL_AGUA 3
+#define MAX_BATERIA 3
+#define TOTAL_REFIS_MAPA 2
+#define TOTAL_BATERIAS_MAPA 3
 
 #define GRAVIDADE 0.3
 #define FORCA_PULO -5.2
 
 #define MAX_SALAS 32
+
+// Sala 10 (Estufa): Parede invisível em 40% da largura da sala (da esquerda para a direita) e posições dos 2 refis perto da porta
+#define ESTUFA_PAREDE_INVISIVEL_PCT 0.44f
+#define ESTUFA_PAREDE_INVISIVEL_X   ((float)LARGURA_MAPA * ESTUFA_PAREDE_INVISIVEL_PCT)
+#define ESTUFA_REFIL_1_X            345.0f
+#define ESTUFA_REFIL_2_X            375.0f
+#define ESTUFA_REFIL_Y              242.0f
+
+// Bloco Conjunto no HUB: Numeração dos Andares + Mini Mapa Interativo da Estação
+// Ajuste HUB_MAPA_BLOCO_OFFSET_X e HUB_MAPA_BLOCO_OFFSET_Y para mover todo o grupo junto
+#define HUB_MAPA_BLOCO_BASE_X       176.0f
+#define HUB_MAPA_BLOCO_BASE_Y       160.0f
+#define HUB_MAPA_BLOCO_OFFSET_X     (-40.0f)
+#define HUB_MAPA_BLOCO_OFFSET_Y     (-6.0f)
+#define HUB_MAPA_REL_MINI_MAPA_Y    44.0f
+
+#define MINI_MAPA_X                 (HUB_MAPA_BLOCO_BASE_X + HUB_MAPA_BLOCO_OFFSET_X)
+#define MINI_MAPA_Y                 (HUB_MAPA_BLOCO_BASE_Y + HUB_MAPA_BLOCO_OFFSET_Y + HUB_MAPA_REL_MINI_MAPA_Y)
+#define MINI_MAPA_W                 24.0f
+#define MINI_MAPA_H                 18.0f
+#define MINI_MAPA_RAIO_PROMPT       28.0f
+#define MINI_MAPA_RAIO_ACAO         32.0f
+#define MINI_MAPA_RAIO_FECHAR       40.0f
+
+static inline bool sala_eh_hub(int sala) {
+    return (sala == 2 || sala == 3 || sala == 5 || sala == 6 || sala == 12 || sala == 15);
+}
+
+static inline int obter_andar_hub(int sala) {
+    switch (sala) {
+        case 15: return 1;
+        case 12: return 2;
+        case 6:  return 3;
+        case 3:  return 4;
+        case 2:  return 5;
+        case 5:  return 6;
+        default: return 0;
+    }
+}
 
 #define TEMP_ESTACAO 20.0
 #define TEMP_JOGADOR 36.0
@@ -90,8 +133,16 @@ enum ModoScanner {
 #define SCANNER_MENU_ITEM_X (SCANNER_PAINEL_X + 4.0f)
 
 enum TipoProjetil { PROJETIL_AGUA, PROJETIL_FOGO, PROJETIL_NORMAL };
-enum TipoArma { ARMA_NENHUMA = -1, ARMA_MOP = 0, ARMA_SOPRADOR = 1 };
-enum TipoParticula { PARTICULA_GOTA = 0, PARTICULA_VAPOR = 1, PARTICULA_CALOR = 2, PARTICULA_EXPLOSAO = 3 };
+enum TipoArma { ARMA_NENHUMA = -1, ARMA_MOP = 0, ARMA_SOPRADOR = 1, ARMA_IMA = 2 };
+enum TipoParticula {
+    PARTICULA_GOTA = 0,
+    PARTICULA_VAPOR = 1,
+    PARTICULA_CALOR = 2,
+    PARTICULA_EXPLOSAO = 3,
+    PARTICULA_CHOQUE = 4,
+    PARTICULA_NUVEM_RAD = 5,
+    PARTICULA_NUVEM_ACIDA = 6
+};
 
 #define MAX_MARCAS_FULIGEM 16
 
@@ -112,6 +163,7 @@ typedef struct {
     float tamanho;
     float largura;
     float altura;
+    bool ativa;
 } Particula;
 
 typedef struct {
@@ -153,6 +205,8 @@ typedef struct {
     bool possui_arma;
     bool possui_mop;
     bool possui_soprador;
+    bool possui_ima;
+    bool ima_ativo;
     bool escalando;
     int arma_equipada;
     int arma_slot_1;
@@ -198,7 +252,7 @@ typedef struct {
 
 enum TipoElevador {
     ELEVADOR_INDUSTRIAL = 0,
-    ELEVADOR_SOCIAL = 1
+    ELEVADOR_CARGA = 0
 };
 
 typedef struct {
@@ -224,6 +278,7 @@ typedef struct {
     bool no_chao;
     int sala_origem;
     ALLEGRO_BITMAP *sprite;
+    float cooldown_aviso;
 } Item;
 
 typedef struct {
@@ -237,6 +292,7 @@ typedef struct {
     float w, h;
     int sala;
     bool ativo;
+    float cooldown_aviso;
 } Coletavel;
 
 typedef struct {
@@ -245,6 +301,36 @@ typedef struct {
     bool ativo;
     int tipo;
 } Projetil;
+
+enum TipoReacaoAgua {
+    REACAO_RESFRIAMENTO_4X = 0,
+    REACAO_EXPLOSAO_VIOLENTA,
+    REACAO_CHAMA_EXOTERMICA,
+    REACAO_EFERVESCENCIA_H2,
+    REACAO_EMPURRAO_GASOSO,
+    REACAO_MODERACAO_NUCLEAR,
+    REACAO_NUVEM_ACIDA,
+    REACAO_SALPICO_IMISCIVEL,
+    REACAO_VAPOR_RADIOATIVO,
+    REACAO_OUTRA
+};
+
+enum GrupoGameplay {
+    GRUPO_GP_NENHUM = 0,
+    GRUPO_GP_BOSS_ZERO,
+    GRUPO_GP_METAL_TERMO_FASE1,
+    GRUPO_GP_MAGNETICO,
+    GRUPO_GP_ESTRUTURAL_CONDUTOR,
+    GRUPO_GP_INSTAVEL_DECAIMENTO,
+    GRUPO_GP_REATIVO_AGUA,
+    GRUPO_GP_METAL_BAIXA_FUSAO,
+    GRUPO_GP_GAS,
+    GRUPO_GP_LIQUIDO,
+    GRUPO_GP_VOLATIL_SUBLIMADOR,
+    GRUPO_GP_TERRA_RARA_SEMICONDUTOR,
+    GRUPO_GP_REFRATARIO_BLINDADO,
+    GRUPO_GP_RADIOATIVO_FISSIL
+};
 
 typedef struct {
     int numero_atomico;
@@ -265,9 +351,13 @@ typedef struct {
     int cor_r;
     int cor_g;
     int cor_b;
+    int tipo_reacao_agua;
+    bool explode_na_agua;
+    int tipo_grupo_gameplay;
 } DadosElemento;
 
 extern DadosElemento tabela_periodica[MAX_ELEMENTOS + 1];
+extern int g_ticks_hover_itens;
 
 typedef struct {
     float x, y;
@@ -298,6 +388,10 @@ typedef struct {
     int estado_atual;
     ALLEGRO_COLOR cor;
 
+    int tipo_reacao_agua;
+    bool explode_na_agua;
+    int tipo_grupo_gameplay;
+
     ALLEGRO_BITMAP *sprites_normal[5];
     ALLEGRO_BITMAP *sprites_bre[5];
     ALLEGRO_BITMAP *sprite_olho;
@@ -310,6 +404,12 @@ typedef struct {
 
     int timer_agro;
     int timer_patrulha;
+
+    float timer_eletrificado;
+    float timer_cooldown_choque;
+    bool sendo_atraido_ima;
+    float vel_x_arremesso;
+    bool preso_topo_escada;
 } Inimigo;
 
 #endif
