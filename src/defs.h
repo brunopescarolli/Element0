@@ -56,6 +56,82 @@
 #define MINI_MAPA_RAIO_ACAO         32.0f
 #define MINI_MAPA_RAIO_FECHAR       40.0f
 
+// ============================================================================
+// CONFIGURAÇÕES DA CUTSCENE DE ABERTURA (Fáceis de ajustar manualmente)
+// ============================================================================
+// Etapa 1: Rotação gradual de estacao.png durante o zoom (0° no início -> +45° no final)
+// No Allegro 5: valor POSITIVO (+45.0f graus = +ALLEGRO_PI / 4.0f rad) gira a imagem no sentido horário
+// (equivalente a girar a câmera 45° para a esquerda), e valor NEGATIVO gira no sentido anti-horário.
+#define ESTACAO_ANGULO_INICIAL_GRAUS    0.0f
+#define ESTACAO_ANGULO_FINAL_GRAUS      20.0f
+#define ESTACAO_ANGULO_INICIAL_RAD      (ESTACAO_ANGULO_INICIAL_GRAUS * (ALLEGRO_PI / 180.0f))
+#define ESTACAO_ANGULO_FINAL_RAD        (ESTACAO_ANGULO_FINAL_GRAUS * (ALLEGRO_PI / 180.0f))
+
+// Aliases de compatibilidade para os ângulos de rotação
+#define ESTACAO_ROTACAO_INICIAL_GRAUS   ESTACAO_ANGULO_INICIAL_GRAUS
+#define ESTACAO_ROTACAO_FINAL_GRAUS     ESTACAO_ANGULO_FINAL_GRAUS
+#define ESTACAO_ROTACAO_INICIAL_RAD     ESTACAO_ANGULO_INICIAL_RAD
+#define ESTACAO_ROTACAO_FINAL_RAD       ESTACAO_ANGULO_FINAL_RAD
+
+// Etapa 1: Posição/alvo do zoom em estacao.png em coordenadas NORMALIZADAS (0.0f a 1.0f) da imagem
+// (0.50f, 0.50f = centro da imagem; ajuste entre 0.0f e 1.0f para mover o foco na imagem original)
+#define ESTACAO_ZOOM_FOCO_X             0.35f
+#define ESTACAO_ZOOM_FOCO_Y             0.73f
+
+// Etapa 1: Ajuste fino de offset APÓS a rotação final de 45° (em PIXELS na tela base 480x270)
+// +X desloca o foco para a direita na tela | -X desloca para a esquerda
+// +Y desloca o foco para baixo na tela     | -Y desloca para cima
+#define ESTACAO_ZOOM_OFFSET_X           0.0f
+#define ESTACAO_ZOOM_OFFSET_Y           0.0f
+
+// Etapa 1: Escala inicial e escala final do zoom
+// (0.0f = escala base sem zoom adicional durante a espera inicial; aproxima até ESTACAO_ZOOM_FINAL enquanto gira)
+#define ESTACAO_ZOOM_INICIAL            0.0f
+#define ESTACAO_ZOOM_FINAL              6.5f
+
+// Compatibilidade com nomes anteriores de constantes de zoom
+#define CUTSCENE_ZOOM_ALVO_X            (ESTACAO_ZOOM_FOCO_X * (float)LARGURA_MAPA)
+#define CUTSCENE_ZOOM_ALVO_Y            (ESTACAO_ZOOM_FOCO_Y * (float)ALTURA_MAPA)
+#define CUTSCENE_ZOOM_ESCALA_INICIAL    ESTACAO_ZOOM_INICIAL
+#define CUTSCENE_ZOOM_ESCALA_FINAL      ESTACAO_ZOOM_FINAL
+
+// Etapa 1: Tempos de pausa inicial, do zoom progressivo e da transição suave para tela preta (em segundos)
+#define CUTSCENE_TEMPO_ESPERA_ZOOM      3.0f
+#define CUTSCENE_TEMPO_ZOOM             5.0f
+#define CUTSCENE_TEMPO_FADE_PRETO       0.8f
+
+// Etapa 1: Opacidade variável de estacao2.png sobre estacao.png (base fixa com alpha = 1.0f)
+// CUTSCENE_TEMPO_TROCA_ESTACAO: duração de cada meio-ciclo (0.0 -> 1.0 e 1.0 -> 0.0, em segundos)
+// CUTSCENE_TEMPO_FADE_ESTACAO: duração da transição suave de alpha dentro de cada meio-ciclo (em segundos)
+#define CUTSCENE_TEMPO_TROCA_ESTACAO    1.5f
+#define CUTSCENE_TEMPO_FADE_ESTACAO     0.5f
+
+// Etapa 1: Cometa rápido durante a espera estática inicial (1s a 3s)
+#define CUTSCENE_COMETA_INICIO_SEG      1.0f
+#define CUTSCENE_COMETA_DURACAO_SEG     1.0f
+#define CUTSCENE_COMETA_CAUDA_PX        14
+#define CUTSCENE_COMETA_COR_R           0x9A
+#define CUTSCENE_COMETA_COR_G           0xD1
+#define CUTSCENE_COMETA_COR_B           0xF0
+
+// Etapa 2: Textos do terminal centralizado e alerta de emergência
+#define CUTSCENE_NOME_ESTACAO           "ESTACAO ESPACIAL NEURON"
+#define CUTSCENE_DATA_HORA              "DATA: 02/12/2112  |  HORA: 14:37"
+#define CUTSCENE_TEXTO_ALERTA           "PROTOCOLO DE EMERGENCIA - EVACUACAO IMEDIATA"
+
+// Etapa 2: Tempos de digitação (typewriter), espera com cursor piscando e alerta vermelho (em segundos)
+#define CUTSCENE_TEMPO_POR_CHAR         0.045f
+#define CUTSCENE_PAUSA_ENTRE_LINHAS     0.35f
+#define CUTSCENE_TEMPO_POS_DIGITACAO    2.75f
+#define CUTSCENE_TEMPO_ALERTA           2.75f
+
+// Transição para Sala 0: Tempo de fade-in do faxineiro (em segundos)
+#define CUTSCENE_TEMPO_FADE_IN_JOGADOR  0.1f
+
+// Etapa 3: Skip com ESC segurado por 2.0 segundos
+#define CUTSCENE_TEXTO_SKIP             "[Segure Esc para pular]"
+#define CUTSCENE_TEMPO_SKIP_ESC         1.5f
+
 static inline bool sala_eh_hub(int sala) {
     return (sala == 2 || sala == 3 || sala == 5 || sala == 6 || sala == 12 || sala == 15);
 }
@@ -82,11 +158,20 @@ enum GameState {
     ESTADO_MENU_PRINCIPAL,
     ESTADO_CONFIRMAR_NOVO_JOGO,
     ESTADO_DIGITAR_NOME,
+    ESTADO_CUTSCENE_ABERTURA,
     ESTADO_CONFIGURACOES,
     ESTADO_RECORDES,
     MENU_TABELA_PERIODICA,
     ESTADO_JOGANDO,
     ESTADO_PAUSADO
+};
+
+enum EtapaCutsceneAbertura {
+    CUTSCENE_ETAPA_ZOOM_ESTACAO = 0,
+    CUTSCENE_ETAPA_FADE_PRETO,
+    CUTSCENE_ETAPA_TERMINAL_DIGITANDO,
+    CUTSCENE_ETAPA_TERMINAL_ESPERA,
+    CUTSCENE_ETAPA_TERMINAL_ALERTA
 };
 
 enum ConfigSlot {
@@ -224,6 +309,7 @@ typedef struct {
     bool scanner_ativo;
     float vel_x_knockback;
     int timer_efeito_termico;
+    float alpha_spawn;
 } Jogador;
 
 typedef struct {

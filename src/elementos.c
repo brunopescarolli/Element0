@@ -274,6 +274,7 @@ bool carregar_jogo(char *nome, int *sala, Jogador *faxineiro,
         faxineiro->esta_andando = false;
         faxineiro->timer_dano = 0;
         faxineiro->morreu = false;
+        faxineiro->alpha_spawn = 1.0f;
 
         faxineiro->possui_mop = dados.possui_mop;
         faxineiro->possui_soprador = dados.possui_soprador;

@@ -34,6 +34,8 @@ typedef struct {
     ALLEGRO_BITMAP *sprite_aura_equipavel;
     ALLEGRO_BITMAP *sprite_mini_mapa;
     ALLEGRO_BITMAP *sprite_mapa;
+    ALLEGRO_BITMAP *bg_estacao;
+    ALLEGRO_BITMAP *bg_estacao2;
 } GameSprites;
 
 bool scanner_posicao_dentro_painel(float mouse_x, float mouse_y);
@@ -77,6 +79,10 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
 void desenhar_ui(int estado_jogo, int opcao_menu, int opcao_confirma, int opcao_pause,
                  int opcao_config, int slot_sendo_remapeado, Controles *controles,
                  const char *nome_jogador, ALLEGRO_FONT *fonte);
+
+void desenhar_cutscene_abertura(int etapa_cutscene, float timer_etapa, float timer_skip,
+                                ALLEGRO_BITMAP *bg_estacao, ALLEGRO_BITMAP *bg_estacao2,
+                                ALLEGRO_FONT *fonte);
 
 void obter_coordenadas_tabela(int z, int *gx, int *gy);
 int tabela_periodica_primeiro_descoberto(const bool *elemento_descoberto);

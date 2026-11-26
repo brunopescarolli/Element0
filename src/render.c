@@ -1587,8 +1587,12 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
     }
 
     bool visivel_dano = faxineiro->morreu || (faxineiro->timer_dano <= 0) || (((faxineiro->timer_dano / 5) % 2) == 0);
+    float a_spawn = faxineiro->alpha_spawn;
+    if (a_spawn < 0.0f) a_spawn = 0.0f;
+    if (a_spawn > 1.0f) a_spawn = 1.0f;
+    ALLEGRO_COLOR tint_spawn = al_map_rgba_f(1.0f, 1.0f, 1.0f, a_spawn);
 
-    if (visivel_dano) {
+    if (visivel_dano && a_spawn > 0.001f) {
         if (tem_sprites) {
             ALLEGRO_BITMAP *sprite_final = faxineiro->sprites[tipo_frame_desenhar];
             if (sprite_final != NULL) {
@@ -1597,23 +1601,24 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
                 if (faxineiro->morreu) {
                     float chao_y = faxineiro->y + (faxineiro->h / 2.0f);
                     float angulo_morte = (faxineiro->direcao_atual == DIR_DIREITA) ? (-ALLEGRO_PI / 2.0f) : (ALLEGRO_PI / 2.0f);
-                    al_draw_rotated_bitmap(sprite_final, larg_img / 2.0f, alt_img / 2.0f,
-                                           faxineiro->x, chao_y - (faxineiro->body_w / 2.0f),
-                                           angulo_morte, flag_espelhamento);
+                    al_draw_tinted_rotated_bitmap(sprite_final, tint_spawn, larg_img / 2.0f, alt_img / 2.0f,
+                                                  faxineiro->x, chao_y - (faxineiro->body_w / 2.0f),
+                                                  angulo_morte, flag_espelhamento);
                 } else {
                     float draw_x = faxineiro->x - (larg_img / 2.0f);
                     float draw_y = (faxineiro->y + faxineiro->h / 2.0f) - alt_img;
-                    al_draw_bitmap(sprite_final, draw_x, draw_y, flag_espelhamento);
+                    al_draw_tinted_bitmap(sprite_final, tint_spawn, draw_x, draw_y, flag_espelhamento);
                 }
             }
         } else {
             float chao_y = faxineiro->y + (faxineiro->h / 2.0f);
+            unsigned char alpha_fb = (unsigned char)(a_spawn * 255.0f);
             if (faxineiro->morreu) {
                 al_draw_filled_rectangle(faxineiro->x - faxineiro->body_h / 2.0f, chao_y - faxineiro->body_w,
-                                         faxineiro->x + faxineiro->body_h / 2.0f, chao_y, al_map_rgb(100, 150, 255));
+                                         faxineiro->x + faxineiro->body_h / 2.0f, chao_y, al_map_rgba(100, 150, 255, alpha_fb));
             } else {
                 al_draw_filled_rectangle(faxineiro->x - faxineiro->body_w / 2.0f, chao_y - faxineiro->body_h,
-                                         faxineiro->x + faxineiro->body_w / 2.0f, chao_y, al_map_rgb(100, 150, 255));
+                                         faxineiro->x + faxineiro->body_w / 2.0f, chao_y, al_map_rgba(100, 150, 255, alpha_fb));
             }
         }
 
@@ -1626,17 +1631,17 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
                 float sw = (float)al_get_bitmap_width(sprites->sprite_scanner);
                 float sh = (float)al_get_bitmap_height(sprites->sprite_scanner);
                 float offset_x = (faxineiro->direcao_atual == DIR_DIREITA) ? 2.0f : -2.0f;
-                al_draw_bitmap(sprites->sprite_scanner, faxineiro->x + offset_x - (sw / 2.0f), olho_y - (sh / 2.0f), flag_espelhamento);
+                al_draw_tinted_bitmap(sprites->sprite_scanner, tint_spawn, faxineiro->x + offset_x - (sw / 2.0f), olho_y - (sh / 2.0f), flag_espelhamento);
             } else {
                 float olho_w = 6.0f;
                 float olho_h = 3.0f;
                 float offset_x = (faxineiro->direcao_atual == DIR_DIREITA) ? 1.0f : -7.0f;
                 al_draw_filled_rectangle(faxineiro->x + offset_x, olho_y - 1.0f,
                                          faxineiro->x + offset_x + olho_w, olho_y - 1.0f + olho_h,
-                                         al_map_rgba(80, 255, 120, 180));
+                                         al_map_rgba(80, 255, 120, (unsigned char)(180.0f * a_spawn)));
                 al_draw_rectangle(faxineiro->x + offset_x, olho_y - 1.0f,
                                   faxineiro->x + offset_x + olho_w, olho_y - 1.0f + olho_h,
-                                  al_map_rgba(150, 255, 180, 220), 1.0f);
+                                  al_map_rgba(150, 255, 180, (unsigned char)(220.0f * a_spawn)), 1.0f);
             }
         }
     }
@@ -1985,6 +1990,376 @@ void desenhar_ui(int estado_jogo, int opcao_menu, int opcao_confirma, int opcao_
             al_draw_text(fonte, cor, LARGURA_MAPA / 2, 110 + (i * 25), ALLEGRO_ALIGN_CENTRE, itens_pause[i]);
         }
         al_draw_text(fonte, al_map_rgb(255, 100, 100), LARGURA_MAPA / 2, 195, ALLEGRO_ALIGN_CENTRE, "Aviso: Qualquer progresso nao salvo sera perdido!");
+    }
+}
+
+void desenhar_cutscene_abertura(int etapa_cutscene, float timer_etapa, float timer_skip,
+                                ALLEGRO_BITMAP *bg_estacao, ALLEGRO_BITMAP *bg_estacao2,
+                                ALLEGRO_FONT *fonte) {
+    // --- ETAPA 1: Pausa inicial (3.0s), zoom progressivo em estacao.png / estacao2.png com rotação gradual e fade para tela preta ---
+    if (etapa_cutscene == CUTSCENE_ETAPA_ZOOM_ESTACAO || etapa_cutscene == CUTSCENE_ETAPA_FADE_PRETO) {
+        float progresso = 1.0f;
+        if (etapa_cutscene == CUTSCENE_ETAPA_ZOOM_ESTACAO) {
+            if (timer_etapa <= CUTSCENE_TEMPO_ESPERA_ZOOM) {
+                progresso = 0.0f;
+            } else {
+                float tempo_zoom = timer_etapa - CUTSCENE_TEMPO_ESPERA_ZOOM;
+                progresso = (CUTSCENE_TEMPO_ZOOM > 0.001f) ? (tempo_zoom / CUTSCENE_TEMPO_ZOOM) : 1.0f;
+                if (progresso < 0.0f) progresso = 0.0f;
+                if (progresso > 1.0f) progresso = 1.0f;
+            }
+        }
+
+        // Interpolação suave (smoothstep) do progresso t (0.0f a 1.0f)
+        float t_suave = progresso * progresso * (3.0f - 2.0f * progresso);
+
+        // Rotação gradual sincronizada com o zoom: começa em 0° e chega em +45° (+ALLEGRO_PI / 4.0f) no fim do zoom
+        float angulo_inicial = ESTACAO_ANGULO_INICIAL_RAD;
+        float angulo_final   = ESTACAO_ANGULO_FINAL_RAD;
+        float angulo_atual   = angulo_inicial + (angulo_final - angulo_inicial) * t_suave;
+
+        ALLEGRO_BITMAP *bmp_ref = (bg_estacao != NULL) ? bg_estacao : bg_estacao2;
+        float sw = (bmp_ref != NULL) ? (float)al_get_bitmap_width(bmp_ref) : (float)LARGURA_MAPA;
+        float sh = (bmp_ref != NULL) ? (float)al_get_bitmap_height(bmp_ref) : (float)ALTURA_MAPA;
+        if (sw < 1.0f) sw = (float)LARGURA_MAPA;
+        if (sh < 1.0f) sh = (float)ALTURA_MAPA;
+
+        // Escala base que ajusta a imagem original para cobrir a resolução de referência 480x270
+        float esc_base_x = (float)LARGURA_MAPA / sw;
+        float esc_base_y = (float)ALTURA_MAPA / sh;
+        float escala_base = (esc_base_x > esc_base_y) ? esc_base_x : esc_base_y;
+
+        // Alvo do zoom na imagem (suporta coordenadas normalizadas 0.0f..1.0f ou em pixels caso > 1.0f)
+        float foco_norm_x = (ESTACAO_ZOOM_FOCO_X > 1.0f) ? (ESTACAO_ZOOM_FOCO_X / sw) : ESTACAO_ZOOM_FOCO_X;
+        float foco_norm_y = (ESTACAO_ZOOM_FOCO_Y > 1.0f) ? (ESTACAO_ZOOM_FOCO_Y / sh) : ESTACAO_ZOOM_FOCO_Y;
+
+        // Converte o offset fino pós-rotação (alinhado aos eixos da tela no ângulo final) para pixels da imagem
+        float cos_fim = cosf(angulo_final);
+        float sin_fim = sinf(angulo_final);
+        float off_img_base_x =  (ESTACAO_ZOOM_OFFSET_X * cos_fim) + (ESTACAO_ZOOM_OFFSET_Y * sin_fim);
+        float off_img_base_y = -(ESTACAO_ZOOM_OFFSET_X * sin_fim) + (ESTACAO_ZOOM_OFFSET_Y * cos_fim);
+
+        float alvo_src_x = (foco_norm_x * sw) + (off_img_base_x / escala_base);
+        float alvo_src_y = (foco_norm_y * sh) + (off_img_base_y / escala_base);
+
+        // Interpola o pivô da câmera em trajetória reta e previsível do centro da imagem até o ponto focal final
+        float cx_src = (sw * 0.5f) + (alvo_src_x - (sw * 0.5f)) * t_suave;
+        float cy_src = (sh * 0.5f) + (alvo_src_y - (sh * 0.5f)) * t_suave;
+
+        // Calcula a escala mínima necessária no instante t para cobrir toda a tela 480x270 sem bordas vazias
+        float larg_base = sw * escala_base;
+        float alt_base  = sh * escala_base;
+        float px_base   = cx_src * escala_base;
+        float py_base   = cy_src * escala_base;
+        float margem_x  = (px_base < (larg_base - px_base)) ? px_base : (larg_base - px_base);
+        float margem_y  = (py_base < (alt_base - py_base))  ? py_base : (alt_base - py_base);
+        if (margem_x < 1.0f) margem_x = 1.0f;
+        if (margem_y < 1.0f) margem_y = 1.0f;
+
+        float cos_a = fabsf(cosf(angulo_atual));
+        float sin_a = fabsf(sinf(angulo_atual));
+        float req_x = ((float)LARGURA_MAPA * 0.5f) * cos_a + ((float)ALTURA_MAPA * 0.5f) * sin_a;
+        float req_y = ((float)LARGURA_MAPA * 0.5f) * sin_a + ((float)ALTURA_MAPA * 0.5f) * cos_a;
+        float zoom_min_x = req_x / margem_x;
+        float zoom_min_y = req_y / margem_y;
+        float zoom_min_cobertura = (zoom_min_x > zoom_min_y) ? zoom_min_x : zoom_min_y;
+
+        // Se ESTACAO_ZOOM_INICIAL <= 0.0f, usa a escala base (1.0f = sem zoom adicional na pausa inicial)
+        float zoom_ini = (ESTACAO_ZOOM_INICIAL <= 0.0f) ? 1.0f : ESTACAO_ZOOM_INICIAL;
+        float zoom_fim = (ESTACAO_ZOOM_FINAL < zoom_ini) ? zoom_ini : ESTACAO_ZOOM_FINAL;
+        float zoom_atual = zoom_ini + (zoom_fim - zoom_ini) * t_suave;
+        if ((t_suave > 0.0f || fabsf(angulo_atual) > 0.0001f) && zoom_atual < zoom_min_cobertura) {
+            zoom_atual = zoom_min_cobertura;
+        }
+
+        al_draw_filled_rectangle(0.0f, 0.0f, (float)LARGURA_MAPA, (float)ALTURA_MAPA, al_map_rgb(6, 10, 18));
+
+        // Alternância com fade-in / fade-out suave entre estacao.png e estacao2.png ao longo de toda a etapa
+        float alpha_estacao2 = 0.0f;
+        if (bg_estacao != NULL && bg_estacao2 != NULL && CUTSCENE_TEMPO_TROCA_ESTACAO > 0.001f) {
+            float tempo_ciclo_estacao = timer_etapa;
+            if (etapa_cutscene == CUTSCENE_ETAPA_FADE_PRETO) {
+                tempo_ciclo_estacao += (CUTSCENE_TEMPO_ESPERA_ZOOM + CUTSCENE_TEMPO_ZOOM);
+            }
+            if (tempo_ciclo_estacao < 0.0f) {
+                tempo_ciclo_estacao = 0.0f;
+            }
+
+            float duracao_troca = CUTSCENE_TEMPO_TROCA_ESTACAO;
+            float duracao_fade = CUTSCENE_TEMPO_FADE_ESTACAO;
+            if (duracao_fade < 0.0f) duracao_fade = 0.0f;
+            if (duracao_fade > duracao_troca) duracao_fade = duracao_troca;
+
+            float periodo_completo = duracao_troca * 2.0f;
+            float t_ciclo = fmodf(tempo_ciclo_estacao, periodo_completo);
+            bool segunda_metade = (t_ciclo >= duracao_troca);
+            float t_metade = segunda_metade ? (t_ciclo - duracao_troca) : t_ciclo;
+            float tempo_espera_troca = duracao_troca - duracao_fade;
+
+            float mix = 0.0f;
+            if (t_metade > tempo_espera_troca) {
+                if (duracao_fade > 0.0001f) {
+                    float p_fade_est = (t_metade - tempo_espera_troca) / duracao_fade;
+                    if (p_fade_est < 0.0f) p_fade_est = 0.0f;
+                    if (p_fade_est > 1.0f) p_fade_est = 1.0f;
+                    mix = p_fade_est * p_fade_est * (3.0f - 2.0f * p_fade_est);
+                } else {
+                    mix = 1.0f;
+                }
+            }
+
+            alpha_estacao2 = segunda_metade ? (1.0f - mix) : mix;
+        }
+
+        if (bmp_ref != NULL) {
+            float escala_bitmap = escala_base * zoom_atual;
+
+            // Desenha sempre estacao.png como base fixa com opacidade total (alpha = 1.0f)
+            al_draw_scaled_rotated_bitmap(bmp_ref,
+                                          cx_src, cy_src,
+                                          (float)LARGURA_MAPA * 0.5f, (float)ALTURA_MAPA * 0.5f,
+                                          escala_bitmap, escala_bitmap,
+                                          angulo_atual, 0);
+
+            // Sobrepõe estacao2.png com a mesma transformação exata, variando apenas seu alpha (0.0f -> 1.0f -> 0.0f)
+            if (bg_estacao != NULL && bg_estacao2 != NULL && alpha_estacao2 > 0.001f) {
+                float sw2 = (float)al_get_bitmap_width(bg_estacao2);
+                float sh2 = (float)al_get_bitmap_height(bg_estacao2);
+                if (sw2 < 1.0f) sw2 = sw;
+                if (sh2 < 1.0f) sh2 = sh;
+                float esc2_x = (float)LARGURA_MAPA / sw2;
+                float esc2_y = (float)ALTURA_MAPA / sh2;
+                float escala_base2 = (esc2_x > esc2_y) ? esc2_x : esc2_y;
+                float escala_bitmap2 = escala_base2 * zoom_atual;
+                float cx_src2 = (cx_src / sw) * sw2;
+                float cy_src2 = (cy_src / sh) * sh2;
+
+                int op_ant, src_ant, dst_ant;
+                al_get_blender(&op_ant, &src_ant, &dst_ant);
+                al_set_blender(ALLEGRO_ADD, ALLEGRO_ALPHA, ALLEGRO_INVERSE_ALPHA);
+
+                ALLEGRO_COLOR tint_estacao2 = al_map_rgba_f(1.0f, 1.0f, 1.0f, alpha_estacao2);
+                al_draw_tinted_scaled_rotated_bitmap(bg_estacao2,
+                                                     tint_estacao2,
+                                                     cx_src2, cy_src2,
+                                                     (float)LARGURA_MAPA * 0.5f, (float)ALTURA_MAPA * 0.5f,
+                                                     escala_bitmap2, escala_bitmap2,
+                                                     angulo_atual, 0);
+
+                al_set_blender(op_ant, src_ant, dst_ant);
+            }
+        } else {
+            // Fallback seguro caso estacao.png não exista (também gira gradualmente com o zoom)
+            ALLEGRO_TRANSFORM trans_ant = *al_get_current_transform();
+            ALLEGRO_TRANSFORM trans_est;
+            al_identity_transform(&trans_est);
+            al_translate_transform(&trans_est, -cx_src, -cy_src);
+            al_scale_transform(&trans_est, zoom_atual, zoom_atual);
+            al_rotate_transform(&trans_est, angulo_atual);
+            al_translate_transform(&trans_est, (float)LARGURA_MAPA * 0.5f, (float)ALTURA_MAPA * 0.5f);
+            al_compose_transform(&trans_est, &trans_ant);
+            al_use_transform(&trans_est);
+
+            al_draw_filled_rectangle(110.0f, 55.0f, 370.0f, 215.0f, al_map_rgb(42, 48, 58));
+            al_draw_rectangle(110.0f, 55.0f, 370.0f, 215.0f, al_map_rgb(95, 115, 135), 1.5f);
+            al_draw_filled_rectangle(alvo_src_x - 18.0f, alvo_src_y - 12.0f,
+                                     alvo_src_x + 18.0f, alvo_src_y + 12.0f, al_map_rgb(20, 32, 44));
+            al_draw_rectangle(alvo_src_x - 18.0f, alvo_src_y - 12.0f,
+                              alvo_src_x + 18.0f, alvo_src_y + 12.0f, al_map_rgb(120, 210, 240), 1.0f);
+
+            al_use_transform(&trans_ant);
+        }
+
+        // Cometa rápido em pixel-art (1x1 px + cauda com fade) durante a janela configurada na espera inicial
+        if (etapa_cutscene == CUTSCENE_ETAPA_ZOOM_ESTACAO &&
+            CUTSCENE_COMETA_DURACAO_SEG > 0.0001f &&
+            timer_etapa >= CUTSCENE_COMETA_INICIO_SEG &&
+            timer_etapa <= (CUTSCENE_COMETA_INICIO_SEG + CUTSCENE_COMETA_DURACAO_SEG)) {
+            float u = (timer_etapa - CUTSCENE_COMETA_INICIO_SEG) / CUTSCENE_COMETA_DURACAO_SEG;
+            if (u < 0.0f) u = 0.0f;
+            if (u > 1.0f) u = 1.0f;
+
+            float x0 = (float)LARGURA_MAPA * 0.5f;
+            float y0 = 0.0f;
+            float x1 = (float)LARGURA_MAPA;
+            float y1 = (float)ALTURA_MAPA * 0.5f;
+
+            float dx = x1 - x0;
+            float dy = y1 - y0;
+            float cometa_x = x0 + dx * u;
+            float cometa_y = y0 + dy * u;
+
+            float max_delta = (fabsf(dx) > fabsf(dy)) ? fabsf(dx) : fabsf(dy);
+            float passo_x = (max_delta > 0.0001f) ? (dx / max_delta) : 0.0f;
+            float passo_y = (max_delta > 0.0001f) ? (dy / max_delta) : 0.0f;
+
+            int op_ant, src_ant, dst_ant;
+            al_get_blender(&op_ant, &src_ant, &dst_ant);
+            al_set_blender(ALLEGRO_ADD, ALLEGRO_ALPHA, ALLEGRO_INVERSE_ALPHA);
+
+            int cabeca_px = (int)floorf(cometa_x);
+            int cabeca_py = (int)floorf(cometa_y);
+            if (cabeca_px >= 0 && cabeca_px < LARGURA_MAPA && cabeca_py >= 0 && cabeca_py < ALTURA_MAPA) {
+                al_draw_filled_rectangle((float)cabeca_px, (float)cabeca_py,
+                                         (float)(cabeca_px + 1), (float)(cabeca_py + 1),
+                                         al_map_rgba(CUTSCENE_COMETA_COR_R,
+                                                     CUTSCENE_COMETA_COR_G,
+                                                     CUTSCENE_COMETA_COR_B,
+                                                     255));
+            }
+
+            int ultimo_px = cabeca_px;
+            int ultimo_py = cabeca_py;
+            for (int i = 1; i <= CUTSCENE_COMETA_CAUDA_PX; i++) {
+                float tx = cometa_x - passo_x * (float)i;
+                float ty = cometa_y - passo_y * (float)i;
+                if (tx < x0 || ty < y0) {
+                    break;
+                }
+                int px = (int)floorf(tx);
+                int py = (int)floorf(ty);
+                if (px == ultimo_px && py == ultimo_py) {
+                    continue;
+                }
+                ultimo_px = px;
+                ultimo_py = py;
+
+                if (px >= 0 && px < LARGURA_MAPA && py >= 0 && py < ALTURA_MAPA) {
+                    float fator_alpha = 1.0f - ((float)i / (float)(CUTSCENE_COMETA_CAUDA_PX + 1));
+                    if (fator_alpha < 0.0f) fator_alpha = 0.0f;
+                    unsigned char alpha_cauda = (unsigned char)(255.0f * fator_alpha);
+                    al_draw_filled_rectangle((float)px, (float)py,
+                                             (float)(px + 1), (float)(py + 1),
+                                             al_map_rgba(CUTSCENE_COMETA_COR_R,
+                                                         CUTSCENE_COMETA_COR_G,
+                                                         CUTSCENE_COMETA_COR_B,
+                                                         alpha_cauda));
+                }
+            }
+
+            al_set_blender(op_ant, src_ant, dst_ant);
+        }
+
+        if (etapa_cutscene == CUTSCENE_ETAPA_FADE_PRETO) {
+            float p_fade = (CUTSCENE_TEMPO_FADE_PRETO > 0.001f) ? (timer_etapa / CUTSCENE_TEMPO_FADE_PRETO) : 1.0f;
+            if (p_fade < 0.0f) p_fade = 0.0f;
+            if (p_fade > 1.0f) p_fade = 1.0f;
+            unsigned char alpha_preto = (unsigned char)(p_fade * 255.0f);
+            al_draw_filled_rectangle(0.0f, 0.0f, (float)LARGURA_MAPA, (float)ALTURA_MAPA,
+                                     al_map_rgba(0, 0, 0, alpha_preto));
+        }
+    }
+    // --- ETAPA 2: Tela preta com terminal centralizado (efeito typewriter), cursor piscando e alerta vermelho ---
+    else {
+        al_draw_filled_rectangle(0.0f, 0.0f, (float)LARGURA_MAPA, (float)ALTURA_MAPA, al_map_rgb(0, 0, 0));
+
+        if (fonte) {
+            const char *linha1 = CUTSCENE_NOME_ESTACAO;
+            const char *linha2 = CUTSCENE_DATA_HORA;
+            int len1 = (int)strlen(linha1);
+            int len2 = (int)strlen(linha2);
+
+            int chars1 = len1;
+            int chars2 = len2;
+            bool digitando_linha1 = false;
+
+            if (etapa_cutscene == CUTSCENE_ETAPA_TERMINAL_DIGITANDO) {
+                float tempo_l1 = (float)len1 * CUTSCENE_TEMPO_POR_CHAR;
+                if (timer_etapa < tempo_l1) {
+                    chars1 = (CUTSCENE_TEMPO_POR_CHAR > 0.0001f) ? (int)(timer_etapa / CUTSCENE_TEMPO_POR_CHAR) : len1;
+                    if (chars1 < 0) chars1 = 0;
+                    if (chars1 > len1) chars1 = len1;
+                    chars2 = 0;
+                    digitando_linha1 = true;
+                } else if (timer_etapa < tempo_l1 + CUTSCENE_PAUSA_ENTRE_LINHAS) {
+                    chars1 = len1;
+                    chars2 = 0;
+                    digitando_linha1 = true;
+                } else {
+                    chars1 = len1;
+                    float t_l2 = timer_etapa - (tempo_l1 + CUTSCENE_PAUSA_ENTRE_LINHAS);
+                    chars2 = (CUTSCENE_TEMPO_POR_CHAR > 0.0001f) ? (int)(t_l2 / CUTSCENE_TEMPO_POR_CHAR) : len2;
+                    if (chars2 < 0) chars2 = 0;
+                    if (chars2 > len2) chars2 = len2;
+                    digitando_linha1 = false;
+                }
+            }
+
+            char buf1[128];
+            char buf2[128];
+            if (chars1 > (int)sizeof(buf1) - 1) chars1 = (int)sizeof(buf1) - 1;
+            if (chars2 > (int)sizeof(buf2) - 1) chars2 = (int)sizeof(buf2) - 1;
+            memcpy(buf1, linha1, (size_t)chars1);
+            buf1[chars1] = '\0';
+            memcpy(buf2, linha2, (size_t)chars2);
+            buf2[chars2] = '\0';
+
+            float larg_total_1 = (float)al_get_text_width(fonte, linha1);
+            float larg_total_2 = (float)al_get_text_width(fonte, linha2);
+            float x1_inicio = ((float)LARGURA_MAPA - larg_total_1) * 0.5f;
+            float x2_inicio = ((float)LARGURA_MAPA - larg_total_2) * 0.5f;
+            float y1 = 104.0f;
+            float y2 = 124.0f;
+
+            ALLEGRO_COLOR cor_terminal = al_map_rgb(120, 255, 145);
+            al_draw_text(fonte, cor_terminal, x1_inicio, y1, ALLEGRO_ALIGN_LEFT, buf1);
+            if (!digitando_linha1) {
+                al_draw_text(fonte, cor_terminal, x2_inicio, y2, ALLEGRO_ALIGN_LEFT, buf2);
+            }
+
+            bool cursor_visivel = true;
+            if (etapa_cutscene != CUTSCENE_ETAPA_TERMINAL_DIGITANDO) {
+                cursor_visivel = ((((int)(al_get_time() * 2.6)) % 2) == 0);
+            } else {
+                cursor_visivel = ((((int)(al_get_time() * 6.0)) % 2) == 0) || (chars2 < len2 && chars1 < len1);
+            }
+
+            if (cursor_visivel) {
+                float cx_cursor;
+                float cy_cursor;
+                if (digitando_linha1) {
+                    cx_cursor = x1_inicio + (float)al_get_text_width(fonte, buf1) + 2.0f;
+                    cy_cursor = y1;
+                } else {
+                    cx_cursor = x2_inicio + (float)al_get_text_width(fonte, buf2) + 2.0f;
+                    cy_cursor = y2;
+                }
+                al_draw_filled_rectangle(cx_cursor, cy_cursor - 1.0f, cx_cursor + 5.0f, cy_cursor + 8.0f, cor_terminal);
+            }
+
+            if (etapa_cutscene == CUTSCENE_ETAPA_TERMINAL_ALERTA) {
+                float y_alerta = 156.0f;
+                al_draw_text(fonte, al_map_rgb(255, 45, 45), (float)LARGURA_MAPA * 0.5f, y_alerta,
+                             ALLEGRO_ALIGN_CENTRE, CUTSCENE_TEXTO_ALERTA);
+            }
+        }
+    }
+
+    // --- ETAPA 3: Texto "[Segure Esc para pular]" no canto inferior direito + Barra de Progresso (2.0s) ---
+    if (fonte) {
+        float margem_dir = 10.0f;
+        float x_dir = (float)LARGURA_MAPA - margem_dir;
+        float y_txt = (float)ALTURA_MAPA - 22.0f;
+        float larg_txt = (float)al_get_text_width(fonte, CUTSCENE_TEXTO_SKIP);
+
+        al_draw_text(fonte, al_map_rgba(210, 215, 220, 215), x_dir, y_txt, ALLEGRO_ALIGN_RIGHT, CUTSCENE_TEXTO_SKIP);
+
+        if (timer_skip > 0.0f) {
+            float frac_skip = (CUTSCENE_TEMPO_SKIP_ESC > 0.001f) ? (timer_skip / CUTSCENE_TEMPO_SKIP_ESC) : 1.0f;
+            if (frac_skip < 0.0f) frac_skip = 0.0f;
+            if (frac_skip > 1.0f) frac_skip = 1.0f;
+
+            float bar_w = (larg_txt > 60.0f) ? larg_txt : 120.0f;
+            float bar_h = 5.0f;
+            float bar_x1 = x_dir - bar_w;
+            float bar_y1 = y_txt + 10.0f;
+            float bar_x2 = x_dir;
+            float bar_y2 = bar_y1 + bar_h;
+
+            al_draw_filled_rectangle(bar_x1, bar_y1, bar_x2, bar_y2, al_map_rgba(30, 35, 42, 220));
+            al_draw_filled_rectangle(bar_x1, bar_y1, bar_x1 + (bar_w * frac_skip), bar_y2, al_map_rgb(100, 255, 130));
+            al_draw_rectangle(bar_x1, bar_y1, bar_x2, bar_y2, al_map_rgba(190, 205, 215, 230), 1.0f);
+        }
     }
 }
 

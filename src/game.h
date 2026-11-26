@@ -75,6 +75,11 @@ typedef struct {
     int frame_anim_tabela;
     bool mostrar_botao_reset_tabela;
 
+    int etapa_cutscene;
+    float cutscene_timer_etapa;
+    float cutscene_timer_skip;
+    bool esc_bloqueado_pos_cutscene;
+
     Plataforma mundo_plataformas[TOTAL_PLATAFORMAS];
     Porta mundo_portas[TOTAL_PORTAS];
     Escada mundo_escadas[TOTAL_ESCADAS];

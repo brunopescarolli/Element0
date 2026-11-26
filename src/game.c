@@ -198,6 +198,102 @@ static void configurar_itens_mapa_padrao(Game *game) {
     game->pilula_antirad = (Coletavel){ 215.0f, 115.0f, 12.0f, 12.0f, 0, true, 0.0f };
 }
 
+static void iniciar_cutscene_abertura(Game *game) {
+    game->etapa_cutscene = CUTSCENE_ETAPA_ZOOM_ESTACAO;
+    game->cutscene_timer_etapa = 0.0f;
+    game->cutscene_timer_skip = 0.0f;
+    game->esc_bloqueado_pos_cutscene = false;
+    game->faxineiro.alpha_spawn = 0.0f;
+    game->input = (Input){0.0f, false, false, false, false, false, false, false};
+    game->estado_jogo = ESTADO_CUTSCENE_ABERTURA;
+}
+
+static void finalizar_cutscene_abertura(Game *game) {
+    ALLEGRO_KEYBOARD_STATE kbd;
+    al_get_keyboard_state(&kbd);
+
+    game->sala_atual = 0;
+    game->proxima_sala = 0;
+    game->proximo_x = 32.0f;
+    game->proximo_chao_y = 127.0f;
+    game->estado_fade = 3;
+    game->alpha_fade = 255;
+    game->timer_fade = 0;
+    game->prop_na_frente = false;
+
+    game->faxineiro.x = 32.0f;
+    game->faxineiro.y = 127.0f - (game->faxineiro.h / 2.0f);
+    game->faxineiro.vel_y = 0.0f;
+    game->faxineiro.vel_x_knockback = 0.0f;
+    game->faxineiro.no_chao = true;
+    game->faxineiro.direcao_atual = DIR_DIREITA;
+    game->faxineiro.esta_andando = false;
+    game->faxineiro.frame_atual = 0;
+    game->faxineiro.tempo_animacao = 0;
+    game->faxineiro.escalando = false;
+    game->faxineiro.scanner_ativo = false;
+    game->faxineiro.alpha_spawn = 0.0f;
+
+    game->modo_scanner = SCANNER_FECHADO;
+    game->terminal_sala9_aberto = false;
+    game->mapa_estacao_aberto = false;
+    game->input = (Input){0.0f, false, false, false, false, false, false, false};
+
+    game->cutscene_timer_skip = 0.0f;
+    game->esc_bloqueado_pos_cutscene = al_key_down(&kbd, ALLEGRO_KEY_ESCAPE);
+    game->estado_jogo = ESTADO_JOGANDO;
+}
+
+static void atualizar_cutscene_abertura(Game *game, float dt) {
+    ALLEGRO_KEYBOARD_STATE kbd;
+    al_get_keyboard_state(&kbd);
+
+    if (al_key_down(&kbd, ALLEGRO_KEY_ESCAPE)) {
+        game->cutscene_timer_skip += dt;
+        if (game->cutscene_timer_skip >= CUTSCENE_TEMPO_SKIP_ESC) {
+            finalizar_cutscene_abertura(game);
+            return;
+        }
+    } else {
+        game->cutscene_timer_skip = 0.0f;
+    }
+
+    game->cutscene_timer_etapa += dt;
+
+    if (game->etapa_cutscene == CUTSCENE_ETAPA_ZOOM_ESTACAO) {
+        if (game->cutscene_timer_etapa >= (CUTSCENE_TEMPO_ESPERA_ZOOM + CUTSCENE_TEMPO_ZOOM)) {
+            game->etapa_cutscene = CUTSCENE_ETAPA_FADE_PRETO;
+            game->cutscene_timer_etapa = 0.0f;
+        }
+    }
+    else if (game->etapa_cutscene == CUTSCENE_ETAPA_FADE_PRETO) {
+        if (game->cutscene_timer_etapa >= CUTSCENE_TEMPO_FADE_PRETO) {
+            game->etapa_cutscene = CUTSCENE_ETAPA_TERMINAL_DIGITANDO;
+            game->cutscene_timer_etapa = 0.0f;
+        }
+    }
+    else if (game->etapa_cutscene == CUTSCENE_ETAPA_TERMINAL_DIGITANDO) {
+        float tempo_linha1 = (float)strlen(CUTSCENE_NOME_ESTACAO) * CUTSCENE_TEMPO_POR_CHAR;
+        float tempo_linha2 = (float)strlen(CUTSCENE_DATA_HORA) * CUTSCENE_TEMPO_POR_CHAR;
+        float tempo_total_digitacao = tempo_linha1 + CUTSCENE_PAUSA_ENTRE_LINHAS + tempo_linha2;
+        if (game->cutscene_timer_etapa >= tempo_total_digitacao) {
+            game->etapa_cutscene = CUTSCENE_ETAPA_TERMINAL_ESPERA;
+            game->cutscene_timer_etapa = 0.0f;
+        }
+    }
+    else if (game->etapa_cutscene == CUTSCENE_ETAPA_TERMINAL_ESPERA) {
+        if (game->cutscene_timer_etapa >= CUTSCENE_TEMPO_POS_DIGITACAO) {
+            game->etapa_cutscene = CUTSCENE_ETAPA_TERMINAL_ALERTA;
+            game->cutscene_timer_etapa = 0.0f;
+        }
+    }
+    else if (game->etapa_cutscene == CUTSCENE_ETAPA_TERMINAL_ALERTA) {
+        if (game->cutscene_timer_etapa >= CUTSCENE_TEMPO_ALERTA) {
+            finalizar_cutscene_abertura(game);
+        }
+    }
+}
+
 static void reiniciar_campanha(Game *game) {
     game->sala_atual = 0;
     game->estado_fade = 0;
@@ -241,6 +337,7 @@ static void reiniciar_campanha(Game *game) {
     game->faxineiro.timer_dano = 0;
     game->faxineiro.timer_efeito_termico = 0;
     game->faxineiro.morreu = false;
+    game->faxineiro.alpha_spawn = 0.0f;
 
     configurar_itens_mapa_padrao(game);
     game->soprador.ativo = false;
@@ -272,7 +369,7 @@ static void reiniciar_campanha(Game *game) {
                 game->refis_agua, game->baterias, &game->kit_medico,
                 &game->anomalia, &game->inimigo_eletrica, &game->inimigo_escadaria5,
                 game->puzzle_eletrica_resolvido);
-    game->estado_jogo = ESTADO_JOGANDO;
+    iniciar_cutscene_abertura(game);
 }
 
 bool game_init(Game *game) {
@@ -340,6 +437,8 @@ bool game_init(Game *game) {
 
     // Background dos HUBs (Halls centrais de descanso/elevador)
     game->sprites.bg_hub = carregar_sprite_seguro("assets/sprites/background/hub.png");
+    game->sprites.bg_estacao = carregar_sprite_seguro("assets/sprites/background/estacao.png");
+    game->sprites.bg_estacao2 = carregar_sprite_seguro("assets/sprites/background/estacao2.png");
 
     game->sprites.bg_escadaria = carregar_sprite_seguro("assets/sprites/background/escadaria.jpg");
     if (!game->sprites.bg_escadaria) {
@@ -395,6 +494,7 @@ bool game_init(Game *game) {
     game->faxineiro.timer_dano = 0;
     game->faxineiro.timer_efeito_termico = 0;
     game->faxineiro.morreu = false;
+    game->faxineiro.alpha_spawn = 1.0f;
 
     game->faxineiro.sprites[FRAME_IDLE]  = al_load_bitmap("assets/sprites/front_idle.png");
     game->faxineiro.sprites[FRAME_BRE]   = al_load_bitmap("assets/sprites/front_bre.png");
@@ -662,6 +762,10 @@ bool game_init(Game *game) {
     game->timer_anim_tabela = 0;
     game->frame_anim_tabela = 0;
     game->mostrar_botao_reset_tabela = false;
+    game->etapa_cutscene = CUTSCENE_ETAPA_ZOOM_ESTACAO;
+    game->cutscene_timer_etapa = 0.0f;
+    game->cutscene_timer_skip = 0.0f;
+    game->esc_bloqueado_pos_cutscene = false;
 
     memset(&game->anomalia, 0, sizeof(Inimigo));
     game->anomalia.w = 40.0f;
@@ -941,17 +1045,19 @@ void game_run(Game *game) {
                     }
                 } else {
                     if (evento.keyboard.keycode == ALLEGRO_KEY_ESCAPE) {
-                        if (game->terminal_sala9_aberto || game->mapa_estacao_aberto) {
-                            game->terminal_sala9_aberto = false;
-                            game->mapa_estacao_aberto = false;
-                        } else {
-                            salvar_jogo(game->nome_jogador, game->sala_atual, &game->faxineiro,
-                                        &game->arma_mop, &game->arma_soprador, &game->arma_ima,
-                                        game->refis_agua, game->baterias, &game->kit_medico,
-                                        &game->anomalia, &game->inimigo_eletrica, &game->inimigo_escadaria5,
-                                        game->puzzle_eletrica_resolvido);
-                            game->estado_jogo = ESTADO_PAUSADO;
-                            game->opcao_pause = 0;
+                        if (!game->esc_bloqueado_pos_cutscene) {
+                            if (game->terminal_sala9_aberto || game->mapa_estacao_aberto) {
+                                game->terminal_sala9_aberto = false;
+                                game->mapa_estacao_aberto = false;
+                            } else {
+                                salvar_jogo(game->nome_jogador, game->sala_atual, &game->faxineiro,
+                                            &game->arma_mop, &game->arma_soprador, &game->arma_ima,
+                                            game->refis_agua, game->baterias, &game->kit_medico,
+                                            &game->anomalia, &game->inimigo_eletrica, &game->inimigo_escadaria5,
+                                            game->puzzle_eletrica_resolvido);
+                                game->estado_jogo = ESTADO_PAUSADO;
+                                game->opcao_pause = 0;
+                            }
                         }
                     }
                     else if (evento.keyboard.keycode == game->controles.tecla_pular) game->input.pulo = true;
@@ -1035,6 +1141,9 @@ void game_run(Game *game) {
             game->redesenhar = true;
         }
         else if (evento.type == ALLEGRO_EVENT_KEY_UP) {
+            if (evento.keyboard.keycode == ALLEGRO_KEY_ESCAPE) {
+                game->esc_bloqueado_pos_cutscene = false;
+            }
             if (game->estado_jogo == ESTADO_JOGANDO) {
                 if (evento.keyboard.keycode == game->controles.tecla_pular) game->input.pulo = false;
                 else if (evento.keyboard.keycode == game->controles.tecla_esquerda && game->input.eixo_x < 0) game->input.eixo_x = 0.0;
@@ -1350,8 +1459,26 @@ void game_run(Game *game) {
                     game->frame_anim_tabela = (game->frame_anim_tabela == 0) ? 1 : 0;
                 }
             }
+            else if (game->estado_jogo == ESTADO_CUTSCENE_ABERTURA) {
+                atualizar_cutscene_abertura(game, 1.0f / (float)FPS);
+            }
 
             if (game->estado_jogo == ESTADO_JOGANDO) {
+                if (game->esc_bloqueado_pos_cutscene) {
+                    ALLEGRO_KEYBOARD_STATE kbd_esc;
+                    al_get_keyboard_state(&kbd_esc);
+                    if (!al_key_down(&kbd_esc, ALLEGRO_KEY_ESCAPE)) {
+                        game->esc_bloqueado_pos_cutscene = false;
+                    }
+                }
+                if (game->faxineiro.alpha_spawn < 1.0f) {
+                    if (game->estado_fade == 0 || game->alpha_fade < 180) {
+                        game->faxineiro.alpha_spawn += 1.0f / (CUTSCENE_TEMPO_FADE_IN_JOGADOR * (float)FPS);
+                        if (game->faxineiro.alpha_spawn > 1.0f) {
+                            game->faxineiro.alpha_spawn = 1.0f;
+                        }
+                    }
+                }
                 game->anomalia.recebendo_calor = false;
                 game->anomalia.recebendo_calor_jogador = false;
                 game->anomalia.recebendo_calor_soprador = false;
@@ -1590,6 +1717,11 @@ void game_run(Game *game) {
                                                game->mostrar_botao_reset_tabela,
                                                &game->anomalia, game->fonte);
             }
+            else if (game->estado_jogo == ESTADO_CUTSCENE_ABERTURA) {
+                al_use_transform(&camera_ui);
+                desenhar_cutscene_abertura(game->etapa_cutscene, game->cutscene_timer_etapa, game->cutscene_timer_skip,
+                                           game->sprites.bg_estacao, game->sprites.bg_estacao2, game->fonte);
+            }
             else if (game->estado_jogo == ESTADO_JOGANDO || game->estado_jogo == ESTADO_PAUSADO) {
                 Inimigo *inimigo_sala = obter_inimigo_da_sala(game, game->sala_atual);
                 al_use_transform(&camera_jogo);
@@ -1647,6 +1779,8 @@ void game_cleanup(Game *game) {
         if (game->sprites.backgrounds[i]) al_destroy_bitmap(game->sprites.backgrounds[i]);
     }
     if (game->sprites.bg_hub) al_destroy_bitmap(game->sprites.bg_hub);
+    if (game->sprites.bg_estacao) al_destroy_bitmap(game->sprites.bg_estacao);
+    if (game->sprites.bg_estacao2) al_destroy_bitmap(game->sprites.bg_estacao2);
     if (game->sprites.bg_escadaria) al_destroy_bitmap(game->sprites.bg_escadaria);
     if (game->arma_mop.sprite) al_destroy_bitmap(game->arma_mop.sprite);
     if (game->sprites.sprite_bateria) al_destroy_bitmap(game->sprites.sprite_bateria);
