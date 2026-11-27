@@ -179,14 +179,14 @@ void atualizar_ima(Jogador *faxineiro, bool atirando, Inimigo *anomalia, int sal
                 float dx = anomalia->x - faxineiro->x;
                 float dy = anomalia->y - faxineiro->y;
                 bool na_frente = (dir_olhar > 0.0f)
-                    ? (dx >= -14.0f && dx <= 220.0f)
-                    : (dx <= 14.0f && dx >= -220.0f);
+                    ? (dx >= -14.0f && dx <= ELETRICA_IMA_ALCANCE_X)
+                    : (dx <= 14.0f && dx >= -ELETRICA_IMA_ALCANCE_X);
                 if (anomalia->preso_topo_escada && fabsf(dx) <= 45.0f) {
                     na_frente = true;
                 }
-                bool no_alcance = (na_frente && fabsf(dy) <= 175.0f) || anomalia->sendo_atraido_ima;
+                bool no_alcance = (na_frente && fabsf(dy) <= ELETRICA_IMA_ALCANCE_Y) || anomalia->sendo_atraido_ima;
 
-                if (eh_magnetico && no_alcance) {
+                if (eh_magnetico && no_alcance && anomalia->timer_eletrificado <= 0.0f) {
                     anomalia->sendo_atraido_ima = true;
                     anomalia->preso_topo_escada = false;
                     anomalia->vel_x_arremesso = 0.0f;
@@ -194,7 +194,7 @@ void atualizar_ima(Jogador *faxineiro, bool atirando, Inimigo *anomalia, int sal
 
                     float limite_min_sala_x = (sala_atual == 10) ? ESTUFA_PAREDE_INVISIVEL_X : 0.0f;
                     float limite_sala_x = (sala_atual == 0) ? (LARGURA_MAPA / 2.0f) : LARGURA_MAPA;
-                    float chao_max_y = (sala_atual >= 26 && sala_atual <= 31)
+                    float chao_max_y = (sala_atual == 18 || (sala_atual >= 26 && sala_atual <= 30))
                         ? 180.0f
                         : ((sala_atual == 0) ? 127.0f : 254.0f);
 
@@ -210,7 +210,7 @@ void atualizar_ima(Jogador *faxineiro, bool atirando, Inimigo *anomalia, int sal
                     float diff_x = alvo_x - anomalia->x;
                     float diff_y = alvo_y - anomalia->y;
                     float dist_alvo = sqrtf(diff_x * diff_x + diff_y * diff_y);
-                    float vel_atracao = 2.6f;
+                    float vel_atracao = ELETRICA_IMA_VEL_ATRACAO;
 
                     if (dist_alvo > vel_atracao) {
                         anomalia->x += (diff_x / dist_alvo) * vel_atracao;
@@ -254,8 +254,8 @@ void atualizar_ima(Jogador *faxineiro, bool atirando, Inimigo *anomalia, int sal
             if (faxineiro->arma_equipada == ARMA_IMA && faxineiro->possui_ima && !atirando && !faxineiro->morreu) {
                 // Ao soltar o botão, o inimigo magnético que estava sendo puxado é arremessado na direção do olhar
                 float dir_olhar = (faxineiro->direcao_atual == DIR_DIREITA) ? 1.0f : -1.0f;
-                anomalia->vel_x_arremesso = dir_olhar * 6.5f;
-                anomalia->vel_y = -2.8f;
+                anomalia->vel_x_arremesso = dir_olhar * ELETRICA_IMA_FORCA_ARREMESSO_X;
+                anomalia->vel_y = ELETRICA_IMA_FORCA_ARREMESSO_Y;
                 anomalia->no_chao = false;
             }
             anomalia->sendo_atraido_ima = false;

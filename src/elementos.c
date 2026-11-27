@@ -245,6 +245,10 @@ void salvar_jogo(const char *nome, int sala, const Jogador *faxineiro,
     serializar_inimigo(&dados.inimigo_escadaria5, inimigo_escadaria5);
 
     fwrite(&dados, sizeof(SaveData), 1, f);
+    unsigned char flags_tutorial[2];
+    flags_tutorial[0] = (faxineiro && faxineiro->tutorial_sala1_feito) ? 1u : 0u;
+    flags_tutorial[1] = (faxineiro && faxineiro->tutorial_ima_feito) ? 1u : 0u;
+    fwrite(flags_tutorial, sizeof(unsigned char), 2, f);
     fclose(f);
 }
 
@@ -259,6 +263,8 @@ bool carregar_jogo(char *nome, int *sala, Jogador *faxineiro,
     SaveData dados;
     size_t lidos = fread(&dados, sizeof(SaveData), 1, f);
     if (lidos == 1 && dados.magic == SAVE_MAGIC && dados.version == SAVE_VERSION) {
+        unsigned char flags_tutorial[2] = { 0u, 0u };
+        size_t flags_lidos = fread(flags_tutorial, sizeof(unsigned char), 2, f);
         fclose(f);
 
         strncpy(nome, dados.nome_jogador, 29);
@@ -273,8 +279,16 @@ bool carregar_jogo(char *nome, int *sala, Jogador *faxineiro,
         faxineiro->escalando = false;
         faxineiro->esta_andando = false;
         faxineiro->timer_dano = 0;
+        faxineiro->timer_atravessar_plat = 0;
         faxineiro->morreu = false;
         faxineiro->alpha_spawn = 1.0f;
+        if (flags_lidos == 2) {
+            faxineiro->tutorial_sala1_feito = (flags_tutorial[0] != 0u);
+            faxineiro->tutorial_ima_feito = (flags_tutorial[1] != 0u) || dados.possui_ima || (dados.arma_equipada == ARMA_IMA);
+        } else {
+            faxineiro->tutorial_sala1_feito = (*sala > 1);
+            faxineiro->tutorial_ima_feito = dados.possui_ima || (dados.arma_equipada == ARMA_IMA);
+        }
 
         faxineiro->possui_mop = dados.possui_mop;
         faxineiro->possui_soprador = dados.possui_soprador;
@@ -311,6 +325,11 @@ bool carregar_jogo(char *nome, int *sala, Jogador *faxineiro,
             arma_ima->x = dados.ima_x;
             arma_ima->y = dados.ima_y;
             arma_ima->vel_y = 0.0f;
+            if (arma_ima->no_chao && arma_ima->sala_origem == ELETRICA_SALA_ID) {
+                arma_ima->x = ELETRICA_IMA_X;
+                arma_ima->y = ELETRICA_IMA_Y;
+                arma_ima->raio_interacao = ELETRICA_IMA_RAIO_INTERACAO;
+            }
         }
 
         if (refis_agua) {
@@ -332,6 +351,16 @@ bool carregar_jogo(char *nome, int *sala, Jogador *faxineiro,
         if (baterias) {
             memcpy(baterias, dados.baterias, sizeof(Coletavel) * TOTAL_BATERIAS_MAPA);
             for (int i = 0; i < TOTAL_BATERIAS_MAPA; i++) baterias[i].cooldown_aviso = 0.0f;
+            if (TOTAL_BATERIAS_MAPA >= 3 && baterias[1].sala == ELETRICA_SALA_ID && baterias[2].sala == ELETRICA_SALA_ID) {
+                baterias[1].x = ELETRICA_BATERIA1_X;
+                baterias[1].y = ELETRICA_BATERIA1_Y;
+                baterias[1].w = ELETRICA_BATERIA_W;
+                baterias[1].h = ELETRICA_BATERIA_H;
+                baterias[2].x = ELETRICA_BATERIA2_X;
+                baterias[2].y = ELETRICA_BATERIA2_Y;
+                baterias[2].w = ELETRICA_BATERIA_W;
+                baterias[2].h = ELETRICA_BATERIA_H;
+            }
         }
 
         kit_medico->ativo = dados.kit_medico_ativo;
@@ -344,8 +373,23 @@ bool carregar_jogo(char *nome, int *sala, Jogador *faxineiro,
         }
 
         desserializar_inimigo(anomalia, &dados.anomalia);
+        if (anomalia && !faxineiro->tutorial_sala1_feito &&
+            anomalia->sala_origem == 1 && !anomalia->morto && anomalia->x < 300.0f) {
+            anomalia->x = SALA1_INIMIGO_SPAWN_X;
+            anomalia->y = SALA1_INIMIGO_SPAWN_Y;
+            anomalia->direcao_atual = DIR_ESQUERDA;
+        }
         desserializar_inimigo(inimigo_eletrica, &dados.inimigo_eletrica);
+        if (inimigo_eletrica && inimigo_eletrica->sala_origem == ELETRICA_SALA_ID) {
+            inimigo_eletrica->raio_visao = ELETRICA_INIMIGO_RAIO_VISAO;
+            if (dados.puzzle_eletrica_resolvido) {
+                inimigo_eletrica->timer_eletrificado = 0.0f;
+            }
+        }
         desserializar_inimigo(inimigo_escadaria5, &dados.inimigo_escadaria5);
+        if (inimigo_escadaria5 && inimigo_escadaria5->sala_origem == 30) {
+            inimigo_escadaria5->sala_origem = 29;
+        }
 
         return true;
     }

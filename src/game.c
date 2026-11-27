@@ -23,8 +23,8 @@ static void sortear_e_configurar_anomalia_fase1(Inimigo *anomalia) {
     printf("[Sorteio Fase 1] Elemento sorteado: %s (%s, Z=%d, Fusao=%.1f C, Reacao_Agua=%s)\n",
            elem.nome, elem.simbolo, z, elem.ponto_fusao, elem.reacao_agua);
 
-    anomalia->x = 100.0f;
-    anomalia->y = 254.0f - (30.0f / 2.0f);
+    anomalia->x = SALA1_INIMIGO_SPAWN_X;
+    anomalia->y = SALA1_INIMIGO_SPAWN_Y;
     anomalia->vel_y = 0.0f;
     anomalia->vel_x_atual = 0.0f;
     anomalia->no_chao = true;
@@ -48,10 +48,12 @@ static void sortear_e_configurar_anomalia_fase1(Inimigo *anomalia) {
     anomalia->frame_atual = 0;
     anomalia->tempo_animacao = 0;
     anomalia->frame_animacao = 0;
-    anomalia->direcao_atual = DIR_DIREITA;
+    anomalia->direcao_atual = DIR_ESQUERDA;
     anomalia->timer_resfriamento = 0;
     anomalia->timer_agro = 0;
     anomalia->timer_patrulha = 0;
+    anomalia->timer_alerta = 0.0f;
+    anomalia->alerta_jogador_ativo = false;
     anomalia->timer_eletrificado = 0.0f;
     anomalia->preso_topo_escada = false;
 }
@@ -67,16 +69,16 @@ static void sortear_e_configurar_inimigo_eletrica(Inimigo *inimigo) {
     printf("[Sorteio Sala 11] Elemento sorteado: %s (%s, Z=%d, Fusao=%.1f C, Reacao_Agua=%s)\n",
            elem.nome, elem.simbolo, z, elem.ponto_fusao, elem.reacao_agua);
 
-    inimigo->x = 220.0f;
-    inimigo->y = 254.0f - (30.0f / 2.0f);
+    inimigo->x = ELETRICA_INIMIGO_SPAWN_X;
+    inimigo->y = ELETRICA_INIMIGO_SPAWN_Y;
     inimigo->w = 40.0f;
     inimigo->h = 30.0f;
-    inimigo->velocidade = 0.5f;
-    inimigo->raio_visao = 180.0f;
+    inimigo->velocidade = ELETRICA_INIMIGO_VELOCIDADE;
+    inimigo->raio_visao = ELETRICA_INIMIGO_RAIO_VISAO;
     inimigo->vel_y = 0.0f;
     inimigo->vel_x_atual = 0.0f;
     inimigo->no_chao = true;
-    inimigo->sala_origem = 11;
+    inimigo->sala_origem = ELETRICA_SALA_ID;
     inimigo->alvo_x = 0.0f;
     inimigo->numero_atomico = z;
     inimigo->tipo_reacao_agua = elem.tipo_reacao_agua;
@@ -100,6 +102,8 @@ static void sortear_e_configurar_inimigo_eletrica(Inimigo *inimigo) {
     inimigo->timer_resfriamento = 0;
     inimigo->timer_agro = 0;
     inimigo->timer_patrulha = 0;
+    inimigo->timer_alerta = 0.0f;
+    inimigo->alerta_jogador_ativo = false;
     inimigo->timer_eletrificado = 0.0f;
     inimigo->preso_topo_escada = false;
 }
@@ -112,7 +116,7 @@ static void sortear_e_configurar_inimigo_escadaria5(Inimigo *inimigo) {
         return;
     }
     DadosElemento elem = tabela_periodica[z];
-    printf("[Sorteio Escadaria 05] Elemento sorteado: %s (%s, Z=%d, Fusao=%.1f C, Reacao_Agua=%s)\n",
+    printf("[Sorteio Escadaria 04] Elemento sorteado: %s (%s, Z=%d, Fusao=%.1f C, Reacao_Agua=%s)\n",
            elem.nome, elem.simbolo, z, elem.ponto_fusao, elem.reacao_agua);
 
     inimigo->x = 80.0f;
@@ -124,7 +128,7 @@ static void sortear_e_configurar_inimigo_escadaria5(Inimigo *inimigo) {
     inimigo->vel_y = 0.0f;
     inimigo->vel_x_atual = 0.0f;
     inimigo->no_chao = false;
-    inimigo->sala_origem = 30;
+    inimigo->sala_origem = 29;
     inimigo->alvo_x = 0.0f;
     inimigo->numero_atomico = z;
     inimigo->tipo_reacao_agua = elem.tipo_reacao_agua;
@@ -148,13 +152,15 @@ static void sortear_e_configurar_inimigo_escadaria5(Inimigo *inimigo) {
     inimigo->timer_resfriamento = 0;
     inimigo->timer_agro = 0;
     inimigo->timer_patrulha = 0;
+    inimigo->timer_alerta = 0.0f;
+    inimigo->alerta_jogador_ativo = false;
     inimigo->timer_eletrificado = 0.0f;
     inimigo->preso_topo_escada = true;
 }
 
 static Inimigo *obter_inimigo_da_sala(Game *game, int sala) {
     if (sala == 11) return &game->inimigo_eletrica;
-    if (sala == 30) return &game->inimigo_escadaria5;
+    if (sala == 29) return &game->inimigo_escadaria5;
     return &game->anomalia;
 }
 
@@ -174,19 +180,19 @@ static void configurar_itens_mapa_padrao(Game *game) {
     game->arma_soprador.vel_y = 0.0f;
     game->arma_soprador.raio_interacao = 30.0f;
 
-    game->arma_ima.sala_origem = 11;
+    game->arma_ima.sala_origem = ELETRICA_SALA_ID;
     game->arma_ima.no_chao = true;
-    game->arma_ima.x = 420.0f;
-    game->arma_ima.y = 254.0f;
+    game->arma_ima.x = ELETRICA_IMA_X;
+    game->arma_ima.y = ELETRICA_IMA_Y;
     game->arma_ima.vel_y = 0.0f;
-    game->arma_ima.raio_interacao = 30.0f;
+    game->arma_ima.raio_interacao = ELETRICA_IMA_RAIO_INTERACAO;
 
     // Etapa 5: Posicionamento fixo de itens de recarga
     // 1. Sala 1 (Armazém Geral): 1 Bateria na plataforma esquerda ({0, 126, 160, 8}), afastada da parede esquerda
     game->baterias[0] = (Coletavel){ 42.0f, 114.0f, 12.0f, 12.0f, 1, true, 0.0f };
-    // 2. Sala 11 (Elétrica): 2 Baterias na sala
-    game->baterias[1] = (Coletavel){ 115.0f, 242.0f, 12.0f, 12.0f, 11, true, 0.0f };
-    game->baterias[2] = (Coletavel){ 145.0f, 242.0f, 12.0f, 12.0f, 11, true, 0.0f };
+    // 2. Sala 11 (Elétrica): Bateria 1 em cima da plataforma (à direita) e Bateria 2 ao lado do ímã
+    game->baterias[1] = (Coletavel){ ELETRICA_BATERIA1_X, ELETRICA_BATERIA1_Y, ELETRICA_BATERIA_W, ELETRICA_BATERIA_H, ELETRICA_SALA_ID, true, 0.0f };
+    game->baterias[2] = (Coletavel){ ELETRICA_BATERIA2_X, ELETRICA_BATERIA2_Y, ELETRICA_BATERIA_W, ELETRICA_BATERIA_H, ELETRICA_SALA_ID, true, 0.0f };
 
     // 3. Sala 10 (Estufa/Reciclagem): 2 Refis de Água posicionados perto da porta direita (x=416..480)
     game->refis_agua[0] = (Coletavel){ ESTUFA_REFIL_1_X, ESTUFA_REFIL_Y, 12.0f, 12.0f, 10, true, 0.0f };
@@ -232,6 +238,7 @@ static void finalizar_cutscene_abertura(Game *game) {
     game->faxineiro.tempo_animacao = 0;
     game->faxineiro.escalando = false;
     game->faxineiro.scanner_ativo = false;
+    game->faxineiro.timer_atravessar_plat = 0;
     game->faxineiro.alpha_spawn = 0.0f;
 
     game->modo_scanner = SCANNER_FECHADO;
@@ -294,6 +301,63 @@ static void atualizar_cutscene_abertura(Game *game, float dt) {
     }
 }
 
+static void limpar_inputs_contexto(Game *game) {
+    if (!game) return;
+    game->input.eixo_x = 0.0f;
+    game->input.pulo = false;
+    game->input.atirando = false;
+    game->input.acao_pegar = false;
+    game->input.acao_soltar = false;
+    game->input.acao_entrar = false;
+    game->input.acao_descer = false;
+    game->soprador.ativo = false;
+    game->faxineiro.ima_ativo = false;
+    game->faxineiro.esta_andando = false;
+    game->faxineiro.frame_atual = 0;
+}
+
+static void ativar_fala_faxineiro(Game *game, const char *texto) {
+    if (!game || !texto) return;
+    strncpy(game->texto_fala_faxineiro, texto, sizeof(game->texto_fala_faxineiro) - 1);
+    game->texto_fala_faxineiro[sizeof(game->texto_fala_faxineiro) - 1] = '\0';
+    game->modo_contexto = CONTEXTO_FALA_FAXINEIRO;
+    game->timer_bloqueio_contexto = 0.0f;
+    limpar_inputs_contexto(game);
+}
+
+static bool eh_elemento_cesio(int z) {
+    if (z == 55) return true;
+    if (z <= 0 || z > MAX_ELEMENTOS) return false;
+    const DadosElemento *elem = &tabela_periodica[z];
+    if (strcmp(elem->simbolo, "Cs") == 0 || strcmp(elem->simbolo, "cs") == 0) {
+        return true;
+    }
+    if (strcmp(elem->nome, "Césio") == 0 || strcmp(elem->nome, "Cesio") == 0 ||
+        strcmp(elem->nome, "césio") == 0 || strcmp(elem->nome, "cesio") == 0 ||
+        strstr(elem->nome, "Césio") != NULL || strstr(elem->nome, "Cesio") != NULL) {
+        return true;
+    }
+    return false;
+}
+
+static const char *obter_fala_reacao_agua_inimigo(const Inimigo *inimigo) {
+    if (!inimigo) return "melhor tomar cuidado com isso";
+    int z = inimigo->numero_atomico;
+    const char *reacao_str = (z > 0 && z <= MAX_ELEMENTOS) ? tabela_periodica[z].reacao_agua : "";
+    if (inimigo->explode_na_agua ||
+        inimigo->tipo_reacao_agua == REACAO_EXPLOSAO_VIOLENTA ||
+        strstr(reacao_str, "Explosao") != NULL ||
+        strstr(reacao_str, "explosao") != NULL) {
+        return "melhor nem pensar em usar o mop";
+    }
+    if (inimigo->tipo_reacao_agua == REACAO_RESFRIAMENTO_4X ||
+        strstr(reacao_str, "Resfriamento") != NULL ||
+        strstr(reacao_str, "resfriamento") != NULL) {
+        return "pelo menos esse é amigável";
+    }
+    return "melhor tomar cuidado com isso";
+}
+
 static void reiniciar_campanha(Game *game) {
     game->sala_atual = 0;
     game->estado_fade = 0;
@@ -336,8 +400,20 @@ static void reiniciar_campanha(Game *game) {
     game->faxineiro.scanner_ativo = false;
     game->faxineiro.timer_dano = 0;
     game->faxineiro.timer_efeito_termico = 0;
+    game->faxineiro.timer_atravessar_plat = 0;
     game->faxineiro.morreu = false;
     game->faxineiro.alpha_spawn = 0.0f;
+    game->faxineiro.tutorial_sala1_feito = false;
+    game->faxineiro.tutorial_ima_feito = false;
+
+    game->modo_contexto = CONTEXTO_NENHUM;
+    game->alvo_zoom_contexto = ZOOM_ALVO_NENHUM;
+    game->timer_bloqueio_contexto = 0.0f;
+    game->progresso_zoom_contexto = 0.0f;
+    game->texto_fala_faxineiro[0] = '\0';
+    game->sala1_tutorial_feito = false;
+    game->tutorial_ima_feito = false;
+    game->colisoes_preso_escadaria5 = 0;
 
     configurar_itens_mapa_padrao(game);
     game->soprador.ativo = false;
@@ -430,9 +506,15 @@ bool game_init(Game *game) {
     }
 
     // Sala 11: Eletrica
-    game->sprites.backgrounds[11] = al_load_bitmap("assets/sprites/background/eletrica.jpg");
-    if (!game->sprites.backgrounds[11]) {
-        printf("Aviso: Nao foi possivel carregar background de eletrica ('assets/sprites/background/eletrica.jpg'). Usando placeholder.\n");
+    game->sprites.backgrounds[ELETRICA_SALA_ID] = al_load_bitmap(ELETRICA_BG_CAMINHO_1);
+    if (!game->sprites.backgrounds[ELETRICA_SALA_ID]) {
+        game->sprites.backgrounds[ELETRICA_SALA_ID] = al_load_bitmap(ELETRICA_BG_CAMINHO_2);
+    }
+    if (!game->sprites.backgrounds[ELETRICA_SALA_ID]) {
+        game->sprites.backgrounds[ELETRICA_SALA_ID] = al_load_bitmap(ELETRICA_BG_CAMINHO_3);
+    }
+    if (!game->sprites.backgrounds[ELETRICA_SALA_ID]) {
+        printf("Aviso: Nao foi possivel carregar background de eletrica ('%s'). Usando placeholder.\n", ELETRICA_BG_CAMINHO_1);
     }
 
     // Background dos HUBs (Halls centrais de descanso/elevador)
@@ -457,6 +539,24 @@ bool game_init(Game *game) {
     game->sprites.sprite_escada = al_load_bitmap("assets/sprites/escada.png");
     game->sprites.sprite_escada_vertical = al_load_bitmap("assets/sprites/escada_vertical.png");
     game->sprites.sprite_prop1 = al_load_bitmap("assets/sprites/prop1.png");
+    game->sprites.sprite_prop2 = al_load_bitmap(ELETRICA_PROP2_CAMINHO_1);
+    if (!game->sprites.sprite_prop2) {
+        game->sprites.sprite_prop2 = al_load_bitmap(ELETRICA_PROP2_CAMINHO_2);
+    }
+    game->sprites.sprite_choque = al_load_bitmap(ELETRICA_CHOQUE_SPRITE_CAMINHO_1);
+    if (!game->sprites.sprite_choque) {
+        game->sprites.sprite_choque = al_load_bitmap(ELETRICA_CHOQUE_SPRITE_CAMINHO_2);
+    }
+    if (!game->sprites.sprite_choque) {
+        game->sprites.sprite_choque = al_load_bitmap(ELETRICA_CHOQUE_SPRITE_CAMINHO_3);
+    }
+    if (!game->sprites.sprite_choque) {
+        game->sprites.sprite_choque = al_load_bitmap(ELETRICA_CHOQUE_SPRITE_CAMINHO_4);
+    }
+    game->sprites.sprite_choque2 = al_load_bitmap(ELETRICA_CHOQUE2_SPRITE_CAMINHO_1);
+    if (!game->sprites.sprite_choque2) {
+        game->sprites.sprite_choque2 = al_load_bitmap(ELETRICA_CHOQUE2_SPRITE_CAMINHO_2);
+    }
 
     game->faxineiro.x = 32.0;
     game->faxineiro.y = 127.0 - (52.0 / 2.0);
@@ -493,6 +593,7 @@ bool game_init(Game *game) {
     game->faxineiro.scanner_ativo = false;
     game->faxineiro.timer_dano = 0;
     game->faxineiro.timer_efeito_termico = 0;
+    game->faxineiro.timer_atravessar_plat = 0;
     game->faxineiro.morreu = false;
     game->faxineiro.alpha_spawn = 1.0f;
 
@@ -510,174 +611,141 @@ bool game_init(Game *game) {
         { 0, 254, LARGURA_MAPA, 16, 2, false },
         { 0, 254, LARGURA_MAPA, 16, 3, false },
         { 0, 254, LARGURA_MAPA, 16, 4, false },
-        { 0, 254, LARGURA_MAPA, 16, 5, false },
         { 0, 254, LARGURA_MAPA, 16, 6, false },
         { 0, 254, LARGURA_MAPA, 16, 7, false },
-        { 0, 254, LARGURA_MAPA, 16, 8, false },
         { 0, 254, LARGURA_MAPA, 16, 9, false },
         { 0, 254, LARGURA_MAPA, 16, 10, false },
         { 0, 254, LARGURA_MAPA, 16, 11, false },
+        { ELETRICA_PLAT_X, ELETRICA_PLAT_Y, ELETRICA_PLAT_W, ELETRICA_PLAT_H, ELETRICA_SALA_ID, ELETRICA_PLAT_ATRAVESSAVEL },
         { 0, 254, LARGURA_MAPA, 16, 12, false },
         { 0, 254, LARGURA_MAPA, 16, 13, false },
-        { 0, 254, LARGURA_MAPA, 16, 14, false },
         { 0, 254, LARGURA_MAPA, 16, 15, false },
         { 0, 254, LARGURA_MAPA, 16, 16, false },
-        { 0, 254, LARGURA_MAPA, 16, 17, false },
-        { 0, 254, LARGURA_MAPA, 16, 18, false },
+        { 0, 180, LARGURA_MAPA, 16, 18, false },
         { 0, 254, LARGURA_MAPA, 16, 19, false },
         { 0, 254, LARGURA_MAPA, 16, 20, false },
         { 0, 254, LARGURA_MAPA, 16, 21, false },
         { 0, 254, LARGURA_MAPA, 16, 22, false },
         { 0, 254, LARGURA_MAPA, 16, 23, false },
-        { 0, 254, LARGURA_MAPA, 16, 24, false },
-        { 0, 254, LARGURA_MAPA, 16, 25, false },
         { 0, 180, LARGURA_MAPA, 16, 26, false },
         { 0, 180, LARGURA_MAPA, 16, 27, false },
         { 0, 180, LARGURA_MAPA, 16, 28, false },
         { 0, 180, LARGURA_MAPA, 16, 29, false },
-        { 0, 180, LARGURA_MAPA, 16, 30, false },
-        { 0, 180, LARGURA_MAPA, 16, 31, false }
+        { 0, 180, LARGURA_MAPA, 16, 30, false }
     };
     for (int i = 0; i < TOTAL_PLATAFORMAS; i++) game->mundo_plataformas[i] = temp_plat[i];
 
     Porta temp_porta[TOTAL_PORTAS] = {
-        // Sala 0: Limpeza (Andar 5)
+        // Sala 0: Limpeza (Andar 4)
         { 171, 31, 64, 96, 0, 1, false, 0, 0 },
 
-        // Sala 1: Armazem geral (Andar 5)
+        // Sala 1: Armazem geral (Andar 4)
         { 0, 158, 64, 96, 1, 0, false, 0, 0 },
-        { 416, 94, 64, 96, 1, 2, false, 0, 0 },
+        { 416, 94, 64, 96, 1, 3, false, 0, 0 },
 
-        // Sala 2: Hall 5 (Andar 5) - 1 saida de emergencia para Escadaria 5 (30)
-        { 0, 158, 64, 96, 2, 1, false, 0, 0 },
+        // Sala 2: Hall 5 (Andar 5) - Estufa/reciclagem (10), Escadaria 5 (30) e Eletrica (11)
+        { 0, 158, 64, 96, 2, 10, false, 0, 0 },
         { 330, 158, 64, 96, 2, 30, false, 0, 1 },
-        { 416, 158, 64, 96, 2, 4, false, 0, 0 },
+        { 416, 158, 64, 96, 2, 11, false, 0, 0 },
 
-        // Sala 3: Hall 4 (Andar 4) - 1 saida de emergencia para Escadaria 4 (29)
-        { 0, 158, 64, 96, 3, 7, false, 0, 0 },
+        // Sala 3: Hall 4 (Andar 4) - Armazem geral (1), Escadaria 4 (29) e Deposito quimico (4)
+        { 0, 158, 64, 96, 3, 1, false, 0, 0 },
         { 330, 158, 64, 96, 3, 29, false, 0, 1 },
-        { 416, 158, 64, 96, 3, 8, false, 0, 0 },
+        { 416, 158, 64, 96, 3, 4, false, 0, 0 },
 
-        // Sala 4: Deposito quimico (Andar 5)
-        { 0, 158, 64, 96, 4, 2, false, 0, 0 },
+        // Sala 4: Deposito quimico (Andar 4)
+        { 0, 158, 64, 96, 4, 3, false, 0, 0 },
         { 416, 158, 64, 96, 4, 9, false, 0, 0 },
 
-        // Sala 5: Hall 6 (Andar 6) - 1 saida de emergencia para Escadaria 6 (31)
-        { 0, 158, 64, 96, 5, 10, false, 0, 0 },
-        { 330, 158, 64, 96, 5, 31, false, 0, 1 },
-        { 416, 158, 64, 96, 5, 11, false, 0, 0 },
-
-        // Sala 6: Hall 3 (Andar 3) - 1 saida de emergencia para Escadaria 3 (28)
+        // Sala 6: Hall 3 (Andar 3) - Lab liquidos (13), Escadaria 3 (28) e Lab gasosos (16)
         { 0, 158, 64, 96, 6, 13, false, 0, 0 },
         { 330, 158, 64, 96, 6, 28, false, 0, 1 },
-        { 416, 158, 64, 96, 6, 14, false, 0, 0 },
+        { 416, 158, 64, 96, 6, 16, false, 0, 0 },
 
-        // Sala 7: Lab solidos (Andar 4)
-        { 416, 158, 64, 96, 7, 3, false, 0, 0 },
+        // Sala 7: Lab solidos (Andar 2)
+        { 416, 158, 64, 96, 7, 12, false, 0, 0 },
 
-        // Sala 8: Contencao solidos (Andar 4)
-        { 0, 158, 64, 96, 8, 3, false, 0, 0 },
-
-        // Sala 9: Entrada/saida carga (Andar 5)
+        // Sala 9: Entrada/saida carga (Andar 4)
         { 0, 158, 64, 96, 9, 4, false, 0, 0 },
 
-        // Sala 10: Estufa/reciclagem (Andar 6)
-        { 416, 158, 64, 96, 10, 5, false, 0, 0 },
+        // Sala 10: Estufa/reciclagem (Andar 5)
+        { 416, 158, 64, 96, 10, 2, false, 0, 0 },
 
-        // Sala 11: Eletrica (Andar 6)
-        { 0, 158, 64, 96, 11, 5, false, 0, 0 },
+        // Sala 11: Eletrica (Andar 5)
+        { 0, 158, 64, 96, 11, 2, false, 0, 0 },
 
-        // Sala 12: Hall 2 (Andar 2) - 1 saida de emergencia para Escadaria 2 (27)
-        { 0, 158, 64, 96, 12, 16, false, 0, 0 },
+        // Sala 12: Hall 2 (Andar 2) - Lab solidos (7), Escadaria 2 (27) e Ala medica (20)
+        { 0, 158, 64, 96, 12, 7, false, 0, 0 },
         { 330, 158, 64, 96, 12, 27, false, 0, 1 },
-        { 416, 158, 64, 96, 12, 17, false, 0, 0 },
+        { 416, 158, 64, 96, 12, 20, false, 0, 0 },
 
         // Sala 13: Lab liquidos (Andar 3)
         { 416, 158, 64, 96, 13, 6, false, 0, 0 },
 
-        // Sala 14: Contencao liquidos (Andar 3)
-        { 0, 158, 64, 96, 14, 6, false, 0, 0 },
-
-        // Sala 15: Hall 1 (Andar 1) - 1 saida de emergencia para Escadaria 1 (26)
+        // Sala 15: Hall 1 (Andar 1) - Area comum (19), Escadaria 1 (26) e Dormitorios (22)
         { 0, 158, 64, 96, 15, 19, false, 0, 0 },
-        { 96, 158, 64, 96, 15, 18, false, 0, 0 },
-        { 208, 158, 64, 96, 15, 20, false, 0, 0 },
         { 330, 158, 64, 96, 15, 26, false, 0, 1 },
-        { 416, 158, 64, 96, 15, 21, false, 0, 0 },
+        { 416, 158, 64, 96, 15, 22, false, 0, 0 },
 
-        // Sala 16: Lab gasosos (Andar 2)
-        { 416, 158, 64, 96, 16, 12, false, 0, 0 },
+        // Sala 16: Lab gasosos (Andar 3)
+        { 0, 158, 64, 96, 16, 6, false, 0, 0 },
 
-        // Sala 17: Contencao gasosos (Andar 2)
-        { 0, 158, 64, 96, 17, 12, false, 0, 0 },
+        // Sala 18: Evacuacao (Andar 1 - Base da escada para Escadaria 1 (26))
+        { 68, 250, 24, 20, 18, 26, false, 0, 2 },
 
-        // Sala 18: Evacuacao (Andar 1)
-        { 208, 158, 64, 96, 18, 15, false, 0, 0 },
-
-        // Sala 19: Area comum (Andar 1)
-        { 0, 158, 64, 96, 19, 22, false, 0, 0 },
-        { 208, 158, 64, 96, 19, 23, false, 0, 0 },
+        // Sala 19: Area comum (Andar 1) - Central (21) e Hall 1 (15)
+        { 0, 158, 64, 96, 19, 21, false, 0, 0 },
         { 416, 158, 64, 96, 19, 15, false, 0, 0 },
 
-        // Sala 20: Dormitorios (Andar 1)
-        { 0, 158, 64, 96, 20, 15, false, 0, 0 },
-        { 416, 158, 64, 96, 20, 24, false, 0, 0 },
+        // Sala 20: Ala medica (Andar 2)
+        { 0, 158, 64, 96, 20, 12, false, 0, 0 },
 
-        // Sala 21: Ala medica (Andar 1)
-        { 0, 158, 64, 96, 21, 15, false, 0, 0 },
-        { 416, 158, 64, 96, 21, 25, false, 0, 0 },
+        // Sala 21: Central (Andar 1)
+        { 416, 158, 64, 96, 21, 19, false, 0, 0 },
 
-        // Sala 22: Central (Andar 1)
-        { 416, 158, 64, 96, 22, 19, false, 0, 0 },
+        // Sala 22: Dormitorios (Andar 1) - Hall 1 (15) e Banheiros (23)
+        { 0, 158, 64, 96, 22, 15, false, 0, 0 },
+        { 416, 158, 64, 96, 22, 23, false, 0, 0 },
 
-        // Sala 23: Refeitorio (Andar 1)
-        { 208, 158, 64, 96, 23, 19, false, 0, 0 },
+        // Sala 23: Banheiros (Andar 1)
+        { 0, 158, 64, 96, 23, 22, false, 0, 0 },
 
-        // Sala 24: Banheiros (Andar 1)
-        { 0, 158, 64, 96, 24, 20, false, 0, 0 },
-
-        // Sala 25: Quarentena (Andar 1)
-        { 0, 158, 64, 96, 25, 21, false, 0, 0 },
-
-        // Sala 26: Escadaria 1 (Andar 1 - Superior: Voltar ao Hall 1 a direita e caixa inferior para descer)
+        // Sala 26: Escadaria 1 (Andar 1 - Topo para Evacuacao (18), direita para Hall 1 (15) e base para Escadaria 2 (27))
         { 416, 84, 64, 96, 26, 15, false, 0, 1 },
+        { 68, 0, 24, 20, 26, 18, false, 0, 2 },
         { 68, 250, 24, 20, 26, 27, false, 0, 2 },
 
-        // Sala 27: Escadaria 2 (Andar 2 - Intermediario: Voltar ao Hall 2 a direita, caixa superior e inferior)
+        // Sala 27: Escadaria 2 (Andar 2 - Voltar ao Hall 2 (12), topo para Escadaria 1 (26) e base para Escadaria 3 (28))
         { 416, 84, 64, 96, 27, 12, false, 0, 1 },
         { 68, 0, 24, 20, 27, 26, false, 0, 2 },
         { 68, 250, 24, 20, 27, 28, false, 0, 2 },
 
-        // Sala 28: Escadaria 3 (Andar 3 - Intermediario: Voltar ao Hall 3 a direita, caixa superior e inferior)
+        // Sala 28: Escadaria 3 (Andar 3 - Voltar ao Hall 3 (6), topo para Escadaria 2 (27) e base para Escadaria 4 (29))
         { 416, 84, 64, 96, 28, 6, false, 0, 1 },
         { 68, 0, 24, 20, 28, 27, false, 0, 2 },
         { 68, 250, 24, 20, 28, 29, false, 0, 2 },
 
-        // Sala 29: Escadaria 4 (Andar 4 - Intermediario: Voltar ao Hall 4 a direita, caixa superior e inferior)
+        // Sala 29: Escadaria 4 (Andar 4 - Voltar ao Hall 4 (3), topo para Escadaria 3 (28) e base para Escadaria 5 (30))
         { 416, 84, 64, 96, 29, 3, false, 0, 1 },
         { 68, 0, 24, 20, 29, 28, false, 0, 2 },
         { 68, 250, 24, 20, 29, 30, false, 0, 2 },
 
-        // Sala 30: Escadaria 5 (Andar 5 - Intermediario: Voltar ao Hall 5 a direita, caixa superior e inferior)
+        // Sala 30: Escadaria 5 (Andar 5 - Voltar ao Hall 5 (2) e topo para Escadaria 4 (29))
         { 416, 84, 64, 96, 30, 2, false, 0, 1 },
-        { 68, 0, 24, 20, 30, 29, false, 0, 2 },
-        { 68, 250, 24, 20, 30, 31, false, 0, 2 },
-
-        // Sala 31: Escadaria 6 (Andar 6 - Inferior: Voltar ao Hall 6 a direita e caixa superior para subir)
-        { 416, 84, 64, 96, 31, 5, false, 0, 1 },
-        { 68, 0, 24, 20, 31, 30, false, 0, 2 }
+        { 68, 0, 24, 20, 30, 29, false, 0, 2 }
     };
     for (int i = 0; i < TOTAL_PORTAS; i++) game->mundo_portas[i] = temp_porta[i];
 
     Escada temp_escada[TOTAL_ESCADAS] = {
         { 192, 158, 32, 32, 1, -1 },
         { 160, 126, 32, 32, 1, -1 },
+        { ELETRICA_ESCADA_X, ELETRICA_ESCADA_Y, ELETRICA_ESCADA_W, ELETRICA_ESCADA_H, ELETRICA_SALA_ID, ELETRICA_ESCADA_DIRECAO },
+        { 68, 0, 24, ALTURA_MAPA, 18, 0 },
         { 68, 0, 24, ALTURA_MAPA, 26, 0 },
         { 68, 0, 24, ALTURA_MAPA, 27, 0 },
         { 68, 0, 24, ALTURA_MAPA, 28, 0 },
         { 68, 0, 24, ALTURA_MAPA, 29, 0 },
-        { 68, 0, 24, ALTURA_MAPA, 30, 0 },
-        { 68, 0, 24, ALTURA_MAPA, 31, 0 }
+        { 68, 0, 24, ALTURA_MAPA, 30, 0 }
     };
     for (int i = 0; i < TOTAL_ESCADAS; i++) game->mundo_escadas[i] = temp_escada[i];
 
@@ -686,8 +754,6 @@ bool game_init(Game *game) {
         { 224, 150, 96, 104, 2, ELEVADOR_INDUSTRIAL },
         // Sala 3: Hall 4 (Andar 4)
         { 224, 150, 96, 104, 3, ELEVADOR_INDUSTRIAL },
-        // Sala 5: Hall 6 (Andar 6)
-        { 224, 150, 96, 104, 5, ELEVADOR_INDUSTRIAL },
         // Sala 6: Hall 3 (Andar 3)
         { 224, 150, 96, 104, 6, ELEVADOR_INDUSTRIAL },
         // Sala 12: Hall 2 (Andar 2)
@@ -766,6 +832,17 @@ bool game_init(Game *game) {
     game->cutscene_timer_etapa = 0.0f;
     game->cutscene_timer_skip = 0.0f;
     game->esc_bloqueado_pos_cutscene = false;
+
+    game->faxineiro.tutorial_sala1_feito = false;
+    game->faxineiro.tutorial_ima_feito = false;
+    game->modo_contexto = CONTEXTO_NENHUM;
+    game->alvo_zoom_contexto = ZOOM_ALVO_NENHUM;
+    game->timer_bloqueio_contexto = 0.0f;
+    game->progresso_zoom_contexto = 0.0f;
+    game->texto_fala_faxineiro[0] = '\0';
+    game->sala1_tutorial_feito = false;
+    game->tutorial_ima_feito = false;
+    game->colisoes_preso_escadaria5 = 0;
 
     memset(&game->anomalia, 0, sizeof(Inimigo));
     game->anomalia.w = 40.0f;
@@ -947,6 +1024,13 @@ void game_run(Game *game) {
                                 game->estado_fade = 0;
                                 game->alpha_fade = 0;
                                 game->input = (Input){0.0f, false, false, false, false, false, false, false};
+                                game->modo_contexto = CONTEXTO_NENHUM;
+                                game->timer_bloqueio_contexto = 0.0f;
+                                game->progresso_zoom_contexto = 0.0f;
+                                game->texto_fala_faxineiro[0] = '\0';
+                                game->sala1_tutorial_feito = game->faxineiro.tutorial_sala1_feito;
+                                game->tutorial_ima_feito = game->faxineiro.tutorial_ima_feito;
+                                game->colisoes_preso_escadaria5 = 0;
                                 game->estado_jogo = ESTADO_JOGANDO;
                             }
                         }
@@ -1060,16 +1144,72 @@ void game_run(Game *game) {
                             }
                         }
                     }
+                    else if (evento.keyboard.keycode == ALLEGRO_KEY_F3) game->input.f3_pressionado = true;
+                    else if (evento.keyboard.keycode == ALLEGRO_KEY_B && game->input.f3_pressionado) {
+                        game->mostrar_hitbox = !game->mostrar_hitbox;
+                    }
+                    else if (game->modo_contexto != CONTEXTO_NENHUM) {
+                        if (game->timer_bloqueio_contexto >= CONTEXTO_TEMPO_BLOQUEIO_INPUT) {
+                            if (game->modo_contexto == CONTEXTO_SALA1_ZOOM_SCAN) {
+                                if (evento.keyboard.keycode == ALLEGRO_KEY_T) {
+                                    if (game->modo_scanner != SCANNER_ESCANEANDO) {
+                                        game->faxineiro.possui_scanner = true;
+                                        game->faxineiro.scanner_ativo = true;
+                                        game->modo_scanner = SCANNER_ESCANEANDO;
+                                        game->elemento_foco_id = (game->anomalia.numero_atomico > 0) ? game->anomalia.numero_atomico : 1;
+                                        game->tempo_scan = 3.0f;
+                                        game->alvo_zoom_contexto = ZOOM_ALVO_INIMIGO;
+                                        game->timer_bloqueio_contexto = 0.0f;
+                                    }
+                                }
+                            } else if (game->modo_contexto == CONTEXTO_SCAN_ZOOM) {
+                                // Durante o scan com pausa e zoom, aguarda a conclusão do scan de 3.0s
+                            } else {
+                                int k = evento.keyboard.keycode;
+                                bool acao_dispensa =
+                                    (k == game->controles.tecla_pular) ||
+                                    (k == game->controles.tecla_esquerda) ||
+                                    (k == game->controles.tecla_direita) ||
+                                    (k == game->controles.tecla_atirar) ||
+                                    (k == game->controles.tecla_pegar) ||
+                                    (k == game->controles.tecla_soltar) ||
+                                    (k == game->controles.tecla_entrar) ||
+                                    (k == ALLEGRO_KEY_W) || (k == ALLEGRO_KEY_A) ||
+                                    (k == ALLEGRO_KEY_S) || (k == ALLEGRO_KEY_D) ||
+                                    (k == ALLEGRO_KEY_LEFT) || (k == ALLEGRO_KEY_RIGHT) ||
+                                    (k == ALLEGRO_KEY_UP) || (k == ALLEGRO_KEY_DOWN) ||
+                                    (k == ALLEGRO_KEY_SPACE) || (k == ALLEGRO_KEY_1) ||
+                                    (k == ALLEGRO_KEY_2);
+                                if (acao_dispensa) {
+                                    game->modo_contexto = CONTEXTO_NENHUM;
+                                    game->timer_bloqueio_contexto = 0.0f;
+                                    if (k == game->controles.tecla_pular) game->input.pulo = true;
+                                    else if (k == game->controles.tecla_esquerda) game->input.eixo_x = -1.0f;
+                                    else if (k == game->controles.tecla_direita) game->input.eixo_x = 1.0f;
+                                    else if (k == game->controles.tecla_pegar) game->input.acao_pegar = true;
+                                    else if (k == game->controles.tecla_soltar) game->input.acao_soltar = true;
+                                    else if (k == game->controles.tecla_entrar || k == ALLEGRO_KEY_W) game->input.acao_entrar = true;
+                                    else if (k == ALLEGRO_KEY_S) game->input.acao_descer = true;
+                                    else if (k == ALLEGRO_KEY_1) {
+                                        if (game->faxineiro.arma_slot_1 != ARMA_NENHUMA) {
+                                            game->faxineiro.arma_equipada = game->faxineiro.arma_slot_1;
+                                        }
+                                    }
+                                    else if (k == ALLEGRO_KEY_2) {
+                                        if (game->faxineiro.arma_slot_2 != ARMA_NENHUMA) {
+                                            game->faxineiro.arma_equipada = game->faxineiro.arma_slot_2;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     else if (evento.keyboard.keycode == game->controles.tecla_pular) game->input.pulo = true;
                     else if (evento.keyboard.keycode == game->controles.tecla_esquerda) game->input.eixo_x = -1.0;
                     else if (evento.keyboard.keycode == game->controles.tecla_direita) game->input.eixo_x =  1.0;
                     else if (evento.keyboard.keycode == game->controles.tecla_pegar) game->input.acao_pegar = true;
                     else if (evento.keyboard.keycode == game->controles.tecla_soltar) game->input.acao_soltar = true;
                     else if (evento.keyboard.keycode == game->controles.tecla_entrar || evento.keyboard.keycode == ALLEGRO_KEY_W) game->input.acao_entrar = true;
-                    else if (evento.keyboard.keycode == ALLEGRO_KEY_F3) game->input.f3_pressionado = true;
-                    else if (evento.keyboard.keycode == ALLEGRO_KEY_B) {
-                        if (game->input.f3_pressionado) game->mostrar_hitbox = !game->mostrar_hitbox;
-                    }
                     else if (evento.keyboard.keycode == ALLEGRO_KEY_S) game->input.acao_descer = true;
                     else if (evento.keyboard.keycode == ALLEGRO_KEY_1) {
                         if (game->faxineiro.arma_slot_1 != ARMA_NENHUMA) {
@@ -1098,6 +1238,10 @@ void game_run(Game *game) {
                                 game->modo_scanner = SCANNER_ESCANEANDO;
                                 game->elemento_foco_id = inimigo_id;
                                 game->tempo_scan = 3.0f;
+                                game->modo_contexto = CONTEXTO_SCAN_ZOOM;
+                                game->alvo_zoom_contexto = ZOOM_ALVO_INIMIGO;
+                                game->timer_bloqueio_contexto = 0.0f;
+                                limpar_inputs_contexto(game);
                             } else {
                                 game->modo_scanner = SCANNER_MENU;
                                 game->tempo_scan = 0.0f;
@@ -1157,18 +1301,31 @@ void game_run(Game *game) {
         }
         else if (evento.type == ALLEGRO_EVENT_MOUSE_AXES) {
             if (game->estado_jogo == ESTADO_JOGANDO && !game->faxineiro.morreu && evento.mouse.dz != 0) {
-                if (game->faxineiro.arma_slot_1 != ARMA_NENHUMA && game->faxineiro.arma_slot_2 != ARMA_NENHUMA) {
-                    if (game->faxineiro.arma_equipada == game->faxineiro.arma_slot_1) {
+                bool pode_trocar_arma = true;
+                if (game->modo_contexto != CONTEXTO_NENHUM) {
+                    if (game->timer_bloqueio_contexto < CONTEXTO_TEMPO_BLOQUEIO_INPUT ||
+                        game->modo_contexto == CONTEXTO_SALA1_ZOOM_SCAN ||
+                        game->modo_contexto == CONTEXTO_SCAN_ZOOM) {
+                        pode_trocar_arma = false;
+                    } else {
+                        game->modo_contexto = CONTEXTO_NENHUM;
+                        game->timer_bloqueio_contexto = 0.0f;
+                    }
+                }
+                if (pode_trocar_arma) {
+                    if (game->faxineiro.arma_slot_1 != ARMA_NENHUMA && game->faxineiro.arma_slot_2 != ARMA_NENHUMA) {
+                        if (game->faxineiro.arma_equipada == game->faxineiro.arma_slot_1) {
+                            game->faxineiro.arma_equipada = game->faxineiro.arma_slot_2;
+                        } else {
+                            game->faxineiro.arma_equipada = game->faxineiro.arma_slot_1;
+                        }
+                    } else if (game->faxineiro.arma_slot_1 != ARMA_NENHUMA) {
+                        game->faxineiro.arma_equipada = game->faxineiro.arma_slot_1;
+                    } else if (game->faxineiro.arma_slot_2 != ARMA_NENHUMA) {
                         game->faxineiro.arma_equipada = game->faxineiro.arma_slot_2;
                     } else {
-                        game->faxineiro.arma_equipada = game->faxineiro.arma_slot_1;
+                        game->faxineiro.arma_equipada = ARMA_NENHUMA;
                     }
-                } else if (game->faxineiro.arma_slot_1 != ARMA_NENHUMA) {
-                    game->faxineiro.arma_equipada = game->faxineiro.arma_slot_1;
-                } else if (game->faxineiro.arma_slot_2 != ARMA_NENHUMA) {
-                    game->faxineiro.arma_equipada = game->faxineiro.arma_slot_2;
-                } else {
-                    game->faxineiro.arma_equipada = ARMA_NENHUMA;
                 }
             }
 
@@ -1279,16 +1436,29 @@ void game_run(Game *game) {
                         }
                     }
                 } else {
-                    bool clique_no_scanner = false;
-                    if (game->modo_scanner != SCANNER_FECHADO) {
-                        clique_no_scanner = scanner_processar_clique_mouse(
-                            &game->modo_scanner, &game->faxineiro.scanner_ativo,
-                            &game->elemento_foco_id, game->descoberto_run,
-                            mapa_mouse_x, mapa_mouse_y
-                        );
+                    bool pode_clicar = true;
+                    if (game->modo_contexto != CONTEXTO_NENHUM) {
+                        if (game->timer_bloqueio_contexto < CONTEXTO_TEMPO_BLOQUEIO_INPUT ||
+                            game->modo_contexto == CONTEXTO_SALA1_ZOOM_SCAN ||
+                            game->modo_contexto == CONTEXTO_SCAN_ZOOM) {
+                            pode_clicar = false;
+                        } else {
+                            game->modo_contexto = CONTEXTO_NENHUM;
+                            game->timer_bloqueio_contexto = 0.0f;
+                        }
                     }
-                    if (!clique_no_scanner) {
-                        game->input.atirando = true;
+                    if (pode_clicar) {
+                        bool clique_no_scanner = false;
+                        if (game->modo_scanner != SCANNER_FECHADO) {
+                            clique_no_scanner = scanner_processar_clique_mouse(
+                                &game->modo_scanner, &game->faxineiro.scanner_ativo,
+                                &game->elemento_foco_id, game->descoberto_run,
+                                mapa_mouse_x, mapa_mouse_y
+                            );
+                        }
+                        if (!clique_no_scanner) {
+                            game->input.atirando = true;
+                        }
                     }
                 }
             }
@@ -1334,6 +1504,14 @@ void game_run(Game *game) {
                                     game->estado_fade = 0;
                                     game->alpha_fade = 0;
                                     game->input = (Input){0.0f, false, false, false, false, false, false, false};
+                                    game->modo_contexto = CONTEXTO_NENHUM;
+                                    game->alvo_zoom_contexto = ZOOM_ALVO_NENHUM;
+                                    game->timer_bloqueio_contexto = 0.0f;
+                                    game->progresso_zoom_contexto = 0.0f;
+                                    game->texto_fala_faxineiro[0] = '\0';
+                                    game->sala1_tutorial_feito = game->faxineiro.tutorial_sala1_feito;
+                                    game->tutorial_ima_feito = game->faxineiro.tutorial_ima_feito;
+                                    game->colisoes_preso_escadaria5 = 0;
                                     game->estado_jogo = ESTADO_JOGANDO;
                                 }
                             }
@@ -1544,45 +1722,62 @@ void game_run(Game *game) {
                     if (game->alpha_fade <= 0) { game->alpha_fade = 0; game->estado_fade = 0; }
                 }
 
-                if (game->arma_mop.no_chao && game->arma_mop.sala_origem == game->sala_atual) {
-                    game->arma_mop.vel_y += GRAVIDADE;
-                    game->arma_mop.y += game->arma_mop.vel_y;
-                    float largura_mop_sprite = game->arma_mop.sprite ? al_get_bitmap_width(game->arma_mop.sprite) : 10.0;
-                    for (int p = 0; p < TOTAL_PLATAFORMAS; p++) {
-                        if (game->mundo_plataformas[p].sala != game->sala_atual) continue;
-                        Plataforma plat = game->mundo_plataformas[p];
-                        if ((game->arma_mop.x + largura_mop_sprite / 2 > plat.x) && (game->arma_mop.x - largura_mop_sprite / 2 < plat.x + plat.w) &&
-                            (game->arma_mop.y >= plat.y) && (game->arma_mop.y - game->arma_mop.vel_y <= plat.y + 5.0)) {
-                            game->arma_mop.y = plat.y; game->arma_mop.vel_y = 0; break;
+                float dt_ctx = 1.0f / (float)FPS;
+                if (game->modo_contexto == CONTEXTO_SALA1_ZOOM_SCAN ||
+                    game->modo_contexto == CONTEXTO_SCAN_ZOOM ||
+                    game->modo_contexto == CONTEXTO_IMA_ZOOM) {
+                    if (game->estado_fade == 0) {
+                        game->timer_bloqueio_contexto += dt_ctx;
+                        if (CONTEXTO_ZOOM_DURACAO_SEG > 0.0001f) {
+                            game->progresso_zoom_contexto += dt_ctx / CONTEXTO_ZOOM_DURACAO_SEG;
+                            if (game->progresso_zoom_contexto > 1.0f) {
+                                game->progresso_zoom_contexto = 1.0f;
+                            }
+                        } else {
+                            game->progresso_zoom_contexto = 1.0f;
+                        }
+                    }
+                } else {
+                    if (game->modo_contexto != CONTEXTO_NENHUM && game->estado_fade == 0) {
+                        game->timer_bloqueio_contexto += dt_ctx;
+                    }
+                    if (game->progresso_zoom_contexto > 0.0f) {
+                        if (CONTEXTO_ZOOM_OUT_DURACAO_SEG > 0.0001f) {
+                            game->progresso_zoom_contexto -= dt_ctx / CONTEXTO_ZOOM_OUT_DURACAO_SEG;
+                            if (game->progresso_zoom_contexto <= 0.0f) {
+                                game->progresso_zoom_contexto = 0.0f;
+                                game->alvo_zoom_contexto = ZOOM_ALVO_NENHUM;
+                            }
+                        } else {
+                            game->progresso_zoom_contexto = 0.0f;
+                            game->alvo_zoom_contexto = ZOOM_ALVO_NENHUM;
                         }
                     }
                 }
 
-                if (game->arma_soprador.no_chao && game->arma_soprador.sala_origem == game->sala_atual) {
-                    game->arma_soprador.vel_y += GRAVIDADE;
-                    game->arma_soprador.y += game->arma_soprador.vel_y;
-                    float largura_sop_sprite = game->arma_soprador.sprite ? al_get_bitmap_width(game->arma_soprador.sprite) : 14.0f;
-                    for (int p = 0; p < TOTAL_PLATAFORMAS; p++) {
-                        if (game->mundo_plataformas[p].sala != game->sala_atual) continue;
-                        Plataforma plat = game->mundo_plataformas[p];
-                        if ((game->arma_soprador.x + largura_sop_sprite / 2 > plat.x) && (game->arma_soprador.x - largura_sop_sprite / 2 < plat.x + plat.w) &&
-                            (game->arma_soprador.y >= plat.y) && (game->arma_soprador.y - game->arma_soprador.vel_y <= plat.y + 5.0)) {
-                            game->arma_soprador.y = plat.y; game->arma_soprador.vel_y = 0; break;
-                        }
-                    }
-                }
+                if ((game->modo_contexto == CONTEXTO_FALA_FAXINEIRO || game->modo_contexto == CONTEXTO_IMA_ZOOM) &&
+                    game->timer_bloqueio_contexto >= CONTEXTO_TEMPO_BLOQUEIO_INPUT) {
+                    ALLEGRO_KEYBOARD_STATE kbd_ctx;
+                    al_get_keyboard_state(&kbd_ctx);
+                    bool move_esq = al_key_down(&kbd_ctx, game->controles.tecla_esquerda) || al_key_down(&kbd_ctx, ALLEGRO_KEY_A) || al_key_down(&kbd_ctx, ALLEGRO_KEY_LEFT);
+                    bool move_dir = al_key_down(&kbd_ctx, game->controles.tecla_direita) || al_key_down(&kbd_ctx, ALLEGRO_KEY_D) || al_key_down(&kbd_ctx, ALLEGRO_KEY_RIGHT);
+                    bool acao_pulo = al_key_down(&kbd_ctx, game->controles.tecla_pular) || al_key_down(&kbd_ctx, ALLEGRO_KEY_SPACE);
+                    bool acao_ent = al_key_down(&kbd_ctx, game->controles.tecla_entrar) || al_key_down(&kbd_ctx, ALLEGRO_KEY_W) || al_key_down(&kbd_ctx, ALLEGRO_KEY_UP);
+                    bool acao_desc = al_key_down(&kbd_ctx, ALLEGRO_KEY_S) || al_key_down(&kbd_ctx, ALLEGRO_KEY_DOWN);
+                    bool acao_peg = al_key_down(&kbd_ctx, game->controles.tecla_pegar);
+                    bool acao_sol = al_key_down(&kbd_ctx, game->controles.tecla_soltar);
+                    bool acao_ati = al_key_down(&kbd_ctx, game->controles.tecla_atirar) || game->input.atirando;
 
-                if (game->arma_ima.no_chao && game->arma_ima.sala_origem == game->sala_atual) {
-                    game->arma_ima.vel_y += GRAVIDADE;
-                    game->arma_ima.y += game->arma_ima.vel_y;
-                    float largura_ima_sprite = game->arma_ima.sprite ? al_get_bitmap_width(game->arma_ima.sprite) : 10.0f;
-                    for (int p = 0; p < TOTAL_PLATAFORMAS; p++) {
-                        if (game->mundo_plataformas[p].sala != game->sala_atual) continue;
-                        Plataforma plat = game->mundo_plataformas[p];
-                        if ((game->arma_ima.x + largura_ima_sprite / 2 > plat.x) && (game->arma_ima.x - largura_ima_sprite / 2 < plat.x + plat.w) &&
-                            (game->arma_ima.y >= plat.y) && (game->arma_ima.y - game->arma_ima.vel_y <= plat.y + 5.0)) {
-                            game->arma_ima.y = plat.y; game->arma_ima.vel_y = 0; break;
-                        }
+                    if (move_esq || move_dir || acao_pulo || acao_ent || acao_desc || acao_peg || acao_sol || acao_ati) {
+                        game->modo_contexto = CONTEXTO_NENHUM;
+                        game->timer_bloqueio_contexto = 0.0f;
+                        if (move_esq && !move_dir) game->input.eixo_x = -1.0f;
+                        else if (move_dir && !move_esq) game->input.eixo_x = 1.0f;
+                        if (acao_pulo) game->input.pulo = true;
+                        if (acao_ent) game->input.acao_entrar = true;
+                        if (acao_desc) game->input.acao_descer = true;
+                        if (acao_peg) game->input.acao_pegar = true;
+                        if (acao_sol) game->input.acao_soltar = true;
                     }
                 }
 
@@ -1590,100 +1785,251 @@ void game_run(Game *game) {
                     game->tempo_scan -= (1.0f / (float)FPS);
                     if (game->tempo_scan <= 0.0f) {
                         game->tempo_scan = 0.0f;
-                        if (game->elemento_foco_id > 0 && game->elemento_foco_id <= MAX_ELEMENTOS) {
-                            int z = game->elemento_foco_id;
-                            game->descoberto_run[z] = true;
-                            if (!game->descoberto_global[z]) {
-                                game->descoberto_global[z] = true;
-                                game->novo_na_tabela[z] = true;
+                        int z_escaneado = game->elemento_foco_id;
+                        if (z_escaneado > 0 && z_escaneado <= MAX_ELEMENTOS) {
+                            game->descoberto_run[z_escaneado] = true;
+                            if (!game->descoberto_global[z_escaneado]) {
+                                game->descoberto_global[z_escaneado] = true;
+                                game->novo_na_tabela[z_escaneado] = true;
                                 const char *descobridor = (game->nome_jogador[0] != '\0') ? game->nome_jogador : "Faxineiro";
-                                strncpy(game->descobridor_global[z], descobridor, sizeof(game->descobridor_global[z]) - 1);
-                                game->descobridor_global[z][sizeof(game->descobridor_global[z]) - 1] = '\0';
+                                strncpy(game->descobridor_global[z_escaneado], descobridor, sizeof(game->descobridor_global[z_escaneado]) - 1);
+                                game->descobridor_global[z_escaneado][sizeof(game->descobridor_global[z_escaneado]) - 1] = '\0';
                                 salvar_progresso_tabela(game->descoberto_global, game->descobridor_global, game->novo_na_tabela);
                             }
                         }
                         game->modo_scanner = SCANNER_DETALHES;
+
+                        // Fala pós-scan: Césio ("eu jurava que esse cara era radioativo") tem prioridade absoluta em qualquer sala;
+                        // senão na Sala 1 exibe a reação com a água
+                        if (eh_elemento_cesio(z_escaneado)) {
+                            ativar_fala_faxineiro(game, "eu jurava que esse cara era radioativo");
+                        } else if (game->modo_contexto == CONTEXTO_SALA1_ZOOM_SCAN) {
+                            Inimigo *inimigo_sala1 = obter_inimigo_da_sala(game, game->sala_atual);
+                            ativar_fala_faxineiro(game, obter_fala_reacao_agua_inimigo(inimigo_sala1));
+                        } else if (game->modo_contexto == CONTEXTO_SCAN_ZOOM) {
+                            game->modo_contexto = CONTEXTO_NENHUM;
+                            game->timer_bloqueio_contexto = 0.0f;
+                        }
                     }
                 }
 
                 if (game->faxineiro.morreu) {
                     game->faxineiro.scanner_ativo = false;
                     game->modo_scanner = SCANNER_FECHADO;
+                    game->modo_contexto = CONTEXTO_NENHUM;
                 }
 
-                Inimigo *inimigo_sala = obter_inimigo_da_sala(game, game->sala_atual);
+                if (game->modo_contexto == CONTEXTO_NENHUM) {
+                    if (game->arma_mop.no_chao && game->arma_mop.sala_origem == game->sala_atual) {
+                        game->arma_mop.vel_y += GRAVIDADE;
+                        game->arma_mop.y += game->arma_mop.vel_y;
+                        float largura_mop_sprite = game->arma_mop.sprite ? al_get_bitmap_width(game->arma_mop.sprite) : 10.0;
+                        for (int p = 0; p < TOTAL_PLATAFORMAS; p++) {
+                            if (game->mundo_plataformas[p].sala != game->sala_atual) continue;
+                            Plataforma plat = game->mundo_plataformas[p];
+                            if ((game->arma_mop.x + largura_mop_sprite / 2 > plat.x) && (game->arma_mop.x - largura_mop_sprite / 2 < plat.x + plat.w) &&
+                                (game->arma_mop.y >= plat.y) && (game->arma_mop.y - game->arma_mop.vel_y <= plat.y + 5.0)) {
+                                game->arma_mop.y = plat.y; game->arma_mop.vel_y = 0; break;
+                            }
+                        }
+                    }
 
-                atualizar_jogador(&game->faxineiro, &game->input, &game->arma_mop, &game->arma_soprador, &game->arma_ima,
-                                  &game->soprador, game->refis_agua, TOTAL_REFIS_MAPA,
-                                  game->baterias, TOTAL_BATERIAS_MAPA, &game->kit_medico,
-                                  &game->item_scanner, &game->pilula_antirad,
-                                  inimigo_sala, game->mundo_plataformas, TOTAL_PLATAFORMAS,
-                                  game->mundo_escadas, TOTAL_ESCADAS, game->mundo_portas, TOTAL_PORTAS,
-                                  game->projeteis, MAX_PROJETEIS, game->particulas, MAX_PARTICULAS,
-                                  game->textos_flutuantes, MAX_TEXTOS_FLUTUANTES,
-                                  &game->sala_atual, &game->estado_fade, &game->proxima_sala, &game->proximo_x, &game->proximo_chao_y,
-                                  game->puzzle_eletrica_resolvido, &game->terminal_sala9_aberto, &game->mapa_estacao_aberto);
+                    if (game->arma_soprador.no_chao && game->arma_soprador.sala_origem == game->sala_atual) {
+                        game->arma_soprador.vel_y += GRAVIDADE;
+                        game->arma_soprador.y += game->arma_soprador.vel_y;
+                        float largura_sop_sprite = game->arma_soprador.sprite ? al_get_bitmap_width(game->arma_soprador.sprite) : 14.0f;
+                        for (int p = 0; p < TOTAL_PLATAFORMAS; p++) {
+                            if (game->mundo_plataformas[p].sala != game->sala_atual) continue;
+                            Plataforma plat = game->mundo_plataformas[p];
+                            if ((game->arma_soprador.x + largura_sop_sprite / 2 > plat.x) && (game->arma_soprador.x - largura_sop_sprite / 2 < plat.x + plat.w) &&
+                                (game->arma_soprador.y >= plat.y) && (game->arma_soprador.y - game->arma_soprador.vel_y <= plat.y + 5.0)) {
+                                game->arma_soprador.y = plat.y; game->arma_soprador.vel_y = 0; break;
+                            }
+                        }
+                    }
 
-                if (game->estado_fade == 0 && game->input.acao_entrar && !game->faxineiro.escalando) {
-                    float player_left = game->faxineiro.x - game->faxineiro.body_w / 2.0f;
-                    float player_right = game->faxineiro.x + game->faxineiro.body_w / 2.0f;
-                    float player_top = (game->faxineiro.y + game->faxineiro.h / 2.0f) - game->faxineiro.body_h;
-                    float player_bottom = game->faxineiro.y + game->faxineiro.h / 2.0f;
+                    if (game->arma_ima.no_chao && game->arma_ima.sala_origem == game->sala_atual) {
+                        game->arma_ima.vel_y += GRAVIDADE;
+                        game->arma_ima.y += game->arma_ima.vel_y;
+                        float largura_ima_sprite = game->arma_ima.sprite ? al_get_bitmap_width(game->arma_ima.sprite) : 10.0f;
+                        for (int p = 0; p < TOTAL_PLATAFORMAS; p++) {
+                            if (game->mundo_plataformas[p].sala != game->sala_atual) continue;
+                            Plataforma plat = game->mundo_plataformas[p];
+                            if ((game->arma_ima.x + largura_ima_sprite / 2 > plat.x) && (game->arma_ima.x - largura_ima_sprite / 2 < plat.x + plat.w) &&
+                                (game->arma_ima.y >= plat.y) && (game->arma_ima.y - game->arma_ima.vel_y <= plat.y + 5.0)) {
+                                game->arma_ima.y = plat.y; game->arma_ima.vel_y = 0; break;
+                            }
+                        }
+                    }
 
-                    for (int e = 0; e < TOTAL_ELEVADORES; e++) {
-                        Elevador elev = game->mundo_elevadores[e];
-                        if (elev.sala != game->sala_atual) continue;
+                    Inimigo *inimigo_sala = obter_inimigo_da_sala(game, game->sala_atual);
 
-                        bool colide_elev = (player_right > elev.x) && (player_left < elev.x + elev.w) &&
-                                           (player_bottom > elev.y) && (player_top < elev.y + elev.h);
-                        if (colide_elev) {
-                            bool ja_existe_ativo = false;
+                    atualizar_jogador(&game->faxineiro, &game->input, &game->arma_mop, &game->arma_soprador, &game->arma_ima,
+                                      &game->soprador, game->refis_agua, TOTAL_REFIS_MAPA,
+                                      game->baterias, TOTAL_BATERIAS_MAPA, &game->kit_medico,
+                                      &game->item_scanner, &game->pilula_antirad,
+                                      inimigo_sala, game->mundo_plataformas, TOTAL_PLATAFORMAS,
+                                      game->mundo_escadas, TOTAL_ESCADAS, game->mundo_portas, TOTAL_PORTAS,
+                                      game->projeteis, MAX_PROJETEIS, game->particulas, MAX_PARTICULAS,
+                                      game->textos_flutuantes, MAX_TEXTOS_FLUTUANTES,
+                                      &game->sala_atual, &game->estado_fade, &game->proxima_sala, &game->proximo_x, &game->proximo_chao_y,
+                                      game->puzzle_eletrica_resolvido, &game->terminal_sala9_aberto, &game->mapa_estacao_aberto);
+
+                    if (game->estado_fade == 0 && !game->faxineiro.morreu) {
+                        if (game->faxineiro.possui_ima &&
+                            game->faxineiro.arma_equipada == ARMA_IMA &&
+                            !game->tutorial_ima_feito) {
+                            game->tutorial_ima_feito = true;
+                            game->faxineiro.tutorial_ima_feito = true;
+                            game->modo_contexto = CONTEXTO_IMA_ZOOM;
+                            game->alvo_zoom_contexto = ZOOM_ALVO_JOGADOR;
+                            game->timer_bloqueio_contexto = 0.0f;
+                            game->progresso_zoom_contexto = 0.0f;
                             for (int t = 0; t < MAX_TEXTOS_FLUTUANTES; t++) {
-                                if (game->textos_flutuantes[t].ativo) {
-                                    ja_existe_ativo = true;
-                                    break;
+                                if (game->textos_flutuantes[t].ativo &&
+                                    strcmp(game->textos_flutuantes[t].texto, "* ima *") == 0) {
+                                    game->textos_flutuantes[t].ativo = false;
                                 }
                             }
+                            limpar_inputs_contexto(game);
+                        }
 
-                            if (!ja_existe_ativo) {
+                        if (game->modo_contexto == CONTEXTO_NENHUM &&
+                            game->sala_atual == 29 &&
+                            game->inimigo_escadaria5.ativo &&
+                            !game->inimigo_escadaria5.morto &&
+                            game->inimigo_escadaria5.preso_topo_escada) {
+                            float p_left = game->faxineiro.x - (game->faxineiro.body_w * 0.5f);
+                            float p_right = game->faxineiro.x + (game->faxineiro.body_w * 0.5f);
+                            float p_bottom = game->faxineiro.y + (game->faxineiro.h * 0.5f);
+                            float p_top = p_bottom - game->faxineiro.body_h;
+
+                            float e_left = game->inimigo_escadaria5.x - (game->inimigo_escadaria5.w * 0.5f);
+                            float e_right = game->inimigo_escadaria5.x + (game->inimigo_escadaria5.w * 0.5f);
+                            float e_top = game->inimigo_escadaria5.y - (game->inimigo_escadaria5.h * 0.5f);
+                            float e_bottom = game->inimigo_escadaria5.y + (game->inimigo_escadaria5.h * 0.5f);
+
+                            bool colide_x = (p_right > e_left - 2.0f) && (p_left < e_right + 2.0f);
+                            bool colide_y = (p_bottom >= e_top - 2.0f) && (p_top <= e_bottom + 2.5f);
+
+                            if (colide_x && colide_y) {
+                                float limite_abaixo = e_bottom + game->faxineiro.body_h - (game->faxineiro.h * 0.5f) + 2.0f;
+                                if (game->faxineiro.y < limite_abaixo + 5.0f) {
+                                    game->faxineiro.y = limite_abaixo + 5.0f;
+                                }
+                                if (game->colisoes_preso_escadaria5 == 0) {
+                                    ativar_fala_faxineiro(game, "esse cara ta meio entalado");
+                                } else {
+                                    ativar_fala_faxineiro(game, "ainda preso");
+                                }
+                                game->colisoes_preso_escadaria5++;
+                            }
+                        }
+                    }
+
+                    if (game->estado_fade == 0 && game->input.acao_entrar && !game->faxineiro.escalando) {
+                        float player_left = game->faxineiro.x - game->faxineiro.body_w / 2.0f;
+                        float player_right = game->faxineiro.x + game->faxineiro.body_w / 2.0f;
+                        float player_top = (game->faxineiro.y + game->faxineiro.h / 2.0f) - game->faxineiro.body_h;
+                        float player_bottom = game->faxineiro.y + game->faxineiro.h / 2.0f;
+
+                        for (int e = 0; e < TOTAL_ELEVADORES; e++) {
+                            Elevador elev = game->mundo_elevadores[e];
+                            if (elev.sala != game->sala_atual) continue;
+
+                            bool colide_elev = (player_right > elev.x) && (player_left < elev.x + elev.w) &&
+                                               (player_bottom > elev.y) && (player_top < elev.y + elev.h);
+                            if (colide_elev) {
+                                bool ja_existe_ativo = false;
                                 for (int t = 0; t < MAX_TEXTOS_FLUTUANTES; t++) {
-                                    if (!game->textos_flutuantes[t].ativo) {
-                                        game->textos_flutuantes[t].x = game->faxineiro.x;
-                                        game->textos_flutuantes[t].y = player_top - 10.0f;
-                                        strcpy(game->textos_flutuantes[t].texto, "* sem energia *");
-                                        game->textos_flutuantes[t].alpha = 255.0f;
-                                        game->textos_flutuantes[t].timer = 60;
-                                        game->textos_flutuantes[t].ativo = true;
-                                        game->textos_flutuantes[t].cor = al_map_rgb(255, 255, 255);
+                                    if (game->textos_flutuantes[t].ativo) {
+                                        ja_existe_ativo = true;
                                         break;
                                     }
                                 }
+
+                                if (!ja_existe_ativo) {
+                                    for (int t = 0; t < MAX_TEXTOS_FLUTUANTES; t++) {
+                                        if (!game->textos_flutuantes[t].ativo) {
+                                            game->textos_flutuantes[t].x = game->faxineiro.x;
+                                            game->textos_flutuantes[t].y = player_top - 10.0f;
+                                            strcpy(game->textos_flutuantes[t].texto, "* sem energia *");
+                                            game->textos_flutuantes[t].alpha = 255.0f;
+                                            game->textos_flutuantes[t].timer = 60;
+                                            game->textos_flutuantes[t].ativo = true;
+                                            game->textos_flutuantes[t].cor = al_map_rgb(255, 255, 255);
+                                            break;
+                                        }
+                                    }
+                                }
+                                game->input.acao_entrar = false;
+                                break;
                             }
-                            game->input.acao_entrar = false;
-                            break;
+                        }
+                    }
+
+                    for (int t = 0; t < MAX_TEXTOS_FLUTUANTES; t++) {
+                        if (!game->textos_flutuantes[t].ativo) continue;
+                        game->textos_flutuantes[t].y -= 0.4f;
+                        game->textos_flutuantes[t].timer--;
+                        game->textos_flutuantes[t].alpha = (255.0f * (float)game->textos_flutuantes[t].timer) / 60.0f;
+                        if (game->textos_flutuantes[t].timer <= 0 || game->textos_flutuantes[t].alpha <= 0.0f) {
+                            game->textos_flutuantes[t].alpha = 0.0f;
+                            game->textos_flutuantes[t].ativo = false;
+                        }
+                    }
+
+                    if (game->sala_atual == 1 && !game->sala1_tutorial_feito &&
+                        game->anomalia.ativo && !game->anomalia.morto &&
+                        game->anomalia.sala_origem == 1 && game->anomalia.timer_agro <= 0) {
+                        game->anomalia.x = SALA1_INIMIGO_SPAWN_X;
+                        game->anomalia.y = SALA1_INIMIGO_SPAWN_Y;
+                        game->anomalia.vel_x_atual = 0.0f;
+                        game->anomalia.direcao_atual = DIR_ESQUERDA;
+                        game->anomalia.timer_patrulha = 60;
+                    }
+
+                    atualizar_inimigo(inimigo_sala, &game->faxineiro,
+                                      game->mundo_plataformas, TOTAL_PLATAFORMAS, game->mundo_escadas, TOTAL_ESCADAS,
+                                      game->sala_atual, game->estado_fade, game->projeteis, MAX_PROJETEIS,
+                                      game->particulas, MAX_PARTICULAS,
+                                      game->marcas_fuligem, MAX_MARCAS_FULIGEM,
+                                      game->textos_flutuantes, MAX_TEXTOS_FLUTUANTES,
+                                      &game->puzzle_eletrica_resolvido);
+                    atualizar_particulas(game->particulas, MAX_PARTICULAS);
+
+                    if (game->modo_contexto == CONTEXTO_NENHUM &&
+                        game->sala_atual == 1 &&
+                        game->estado_fade == 0 &&
+                        !game->sala1_tutorial_feito &&
+                        game->anomalia.ativo &&
+                        !game->anomalia.morto &&
+                        game->anomalia.sala_origem == 1 &&
+                        !game->faxineiro.morreu) {
+                        float abs_dist_x = fabsf(game->faxineiro.x - game->anomalia.x);
+                        float player_top = (game->faxineiro.y + (game->faxineiro.h * 0.5f)) - game->faxineiro.body_h;
+                        float player_bottom = game->faxineiro.y + (game->faxineiro.h * 0.5f);
+                        float anomalia_top = game->anomalia.y - (game->anomalia.h * 0.5f);
+                        float anomalia_bottom = game->anomalia.y + (game->anomalia.h * 0.5f);
+                        bool toque_vertical = (player_bottom >= anomalia_top) && (player_top <= anomalia_bottom);
+                        bool inimigo_notou = (game->anomalia.timer_agro > 0) ||
+                                             (abs_dist_x <= game->anomalia.raio_visao && toque_vertical);
+
+                        if (inimigo_notou) {
+                            game->anomalia.timer_agro = 300;
+                            game->anomalia.alvo_x = game->faxineiro.x;
+                            game->anomalia.vel_x_atual = 0.0f;
+                            game->anomalia.direcao_atual = (game->faxineiro.x < game->anomalia.x) ? DIR_ESQUERDA : DIR_DIREITA;
+                            game->sala1_tutorial_feito = true;
+                            game->faxineiro.tutorial_sala1_feito = true;
+                            game->modo_contexto = CONTEXTO_SALA1_ZOOM_SCAN;
+                            game->alvo_zoom_contexto = ZOOM_ALVO_INIMIGO;
+                            game->timer_bloqueio_contexto = 0.0f;
+                            game->progresso_zoom_contexto = 0.0f;
+                            limpar_inputs_contexto(game);
                         }
                     }
                 }
-
-                for (int t = 0; t < MAX_TEXTOS_FLUTUANTES; t++) {
-                    if (!game->textos_flutuantes[t].ativo) continue;
-                    game->textos_flutuantes[t].y -= 0.4f;
-                    game->textos_flutuantes[t].timer--;
-                    game->textos_flutuantes[t].alpha = (255.0f * (float)game->textos_flutuantes[t].timer) / 60.0f;
-                    if (game->textos_flutuantes[t].timer <= 0 || game->textos_flutuantes[t].alpha <= 0.0f) {
-                        game->textos_flutuantes[t].alpha = 0.0f;
-                        game->textos_flutuantes[t].ativo = false;
-                    }
-                }
-
-                atualizar_inimigo(inimigo_sala, &game->faxineiro,
-                                  game->mundo_plataformas, TOTAL_PLATAFORMAS, game->mundo_escadas, TOTAL_ESCADAS,
-                                  game->sala_atual, game->estado_fade, game->projeteis, MAX_PROJETEIS,
-                                  game->particulas, MAX_PARTICULAS,
-                                  game->marcas_fuligem, MAX_MARCAS_FULIGEM,
-                                  game->textos_flutuantes, MAX_TEXTOS_FLUTUANTES,
-                                  &game->puzzle_eletrica_resolvido);
-                atualizar_particulas(game->particulas, MAX_PARTICULAS);
 
                 if (game->faxineiro.morreu) {
                     game->alpha_game_over += (255.0f / (1.75f * (float)FPS));
@@ -1739,6 +2085,7 @@ void game_run(Game *game) {
                                game->alpha_game_over, game->opcao_game_over,
                                game->modo_scanner, game->tempo_scan, game->elemento_foco_id, game->descoberto_run,
                                game->puzzle_eletrica_resolvido, game->terminal_sala9_aberto, game->mapa_estacao_aberto,
+                               game->modo_contexto, game->alvo_zoom_contexto, game->progresso_zoom_contexto, game->texto_fala_faxineiro,
                                game->mostrar_hitbox, game->fonte, largura_camera, altura_camera);
 
                 if (game->estado_jogo == ESTADO_PAUSADO) {
@@ -1756,6 +2103,9 @@ void game_run(Game *game) {
 
 void game_cleanup(Game *game) {
     if (game->sprites.sprite_prop1) al_destroy_bitmap(game->sprites.sprite_prop1);
+    if (game->sprites.sprite_prop2) al_destroy_bitmap(game->sprites.sprite_prop2);
+    if (game->sprites.sprite_choque) al_destroy_bitmap(game->sprites.sprite_choque);
+    if (game->sprites.sprite_choque2) al_destroy_bitmap(game->sprites.sprite_choque2);
     if (game->sprites.sprite_chao) al_destroy_bitmap(game->sprites.sprite_chao);
     if (game->sprites.sprite_escada) al_destroy_bitmap(game->sprites.sprite_escada);
     if (game->sprites.sprite_escada_vertical) al_destroy_bitmap(game->sprites.sprite_escada_vertical);

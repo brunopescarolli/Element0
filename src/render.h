@@ -17,6 +17,9 @@ typedef struct {
     ALLEGRO_BITMAP *sprite_escada;
     ALLEGRO_BITMAP *sprite_escada_vertical;
     ALLEGRO_BITMAP *sprite_prop1;
+    ALLEGRO_BITMAP *sprite_prop2;
+    ALLEGRO_BITMAP *sprite_choque;
+    ALLEGRO_BITMAP *sprite_choque2;
     ALLEGRO_BITMAP *sprite_bateria;
     ALLEGRO_BITMAP *sprite_refil;
     ALLEGRO_BITMAP *sprite_soprador;
@@ -74,6 +77,7 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
                     float alpha_game_over, int opcao_game_over,
                     int modo_scanner, float tempo_scan, int elemento_foco_id, const bool *elemento_descoberto,
                     bool puzzle_eletrica_resolvido, bool terminal_sala9_aberto, bool mapa_estacao_aberto,
+                    int modo_contexto, int alvo_zoom_contexto, float progresso_zoom_contexto, const char *texto_fala_faxineiro,
                     bool mostrar_hitbox, ALLEGRO_FONT *fonte, float largura_camera, float altura_camera);
 
 void desenhar_ui(int estado_jogo, int opcao_menu, int opcao_confirma, int opcao_pause,

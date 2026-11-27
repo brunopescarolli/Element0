@@ -322,12 +322,6 @@ void atualizar_inimigo(Inimigo *anomalia, Jogador *faxineiro,
     DadosElemento dados_anomalia = tabela_periodica[anomalia->numero_atomico];
     float limite_min_anomalia = (anomalia->sala_origem == 10) ? ESTUFA_PAREDE_INVISIVEL_X : 0.0f;
     float limite_anomalia = (anomalia->sala_origem == 0) ? (LARGURA_MAPA / 2.0f) : LARGURA_MAPA;
-    if (anomalia->sala_origem == 11 && puzzle_eletrica_resolvido && !(*puzzle_eletrica_resolvido)) {
-        // Impede que o inimigo da Sala 11 atravesse a trava elétrica fechada (x = 370)
-        if (limite_anomalia > 370.0f) {
-            limite_anomalia = 370.0f;
-        }
-    }
 
     float dt = 1.0f / (float)FPS;
     bool eh_instavel_decaimento = (anomalia->tipo_grupo_gameplay == GRUPO_GP_INSTAVEL_DECAIMENTO) ||
@@ -350,44 +344,55 @@ void atualizar_inimigo(Inimigo *anomalia, Jogador *faxineiro,
         }
     }
 
-    // Sala 11 (Elétrica): Verificação de contato do inimigo Estrutural_Condutor com o circuito aberto
-    if (anomalia->sala_origem == 11 &&
+    // Sala 11 (Elétrica): Fechamento do circuito e desativação definitiva da energia pelo inimigo Estrutural_Condutor
+    if (anomalia->sala_origem == ELETRICA_SALA_ID &&
         (anomalia->tipo_grupo_gameplay == GRUPO_GP_ESTRUTURAL_CONDUTOR ||
          strcmp(dados_anomalia.grupo_gameplay, "Estrutural_Condutor") == 0)) {
-        float circuito_x1 = 256.0f;
-        float circuito_x2 = 284.0f;
-        float circuito_y1 = 220.0f;
-        float circuito_y2 = 254.0f;
+        float circuito_x1 = ELETRICA_CHOQUE_X1;
+        float circuito_x2 = ELETRICA_CHOQUE_X2;
+        float circuito_y1 = ELETRICA_CHOQUE_TOPO_Y;
+        float circuito_y2 = ELETRICA_CHOQUE_BASE_Y;
 
         bool toca_circuito_x = (anomalia->x + anomalia->w / 2.0f >= circuito_x1) &&
                                (anomalia->x - anomalia->w / 2.0f <= circuito_x2);
         bool toca_circuito_y = (anomalia->y + anomalia->h / 2.0f >= circuito_y1) &&
                                (anomalia->y - anomalia->h / 2.0f <= circuito_y2);
 
-        if (toca_circuito_x && toca_circuito_y) {
-            if (puzzle_eletrica_resolvido && !(*puzzle_eletrica_resolvido)) {
-                *puzzle_eletrica_resolvido = true;
-                if (sala_atual == 11) {
-                    instanciar_texto_flutuante(textos, max_textos, 270.0f, 205.0f, "* curto-circuito: trava aberta *", al_map_rgb(100, 240, 255));
-                }
-            }
-            if (anomalia->timer_eletrificado <= 0.0f && anomalia->timer_cooldown_choque <= 0.0f) {
-                anomalia->timer_eletrificado = 2.0f;
+        if (puzzle_eletrica_resolvido && !(*puzzle_eletrica_resolvido)) {
+            if (toca_circuito_x && toca_circuito_y && anomalia->timer_eletrificado <= 0.0f) {
+                anomalia->timer_eletrificado = ELETRICA_ELETROCUTADO_DURACAO_SEG;
                 anomalia->vel_x_atual = 0.0f;
+                anomalia->vel_x_arremesso = 0.0f;
+                anomalia->sendo_atraido_ima = false;
             }
+        } else if (puzzle_eletrica_resolvido && *puzzle_eletrica_resolvido) {
+            anomalia->timer_eletrificado = 0.0f;
         }
     }
 
     if (anomalia->timer_eletrificado > 0.0f) {
         anomalia->timer_eletrificado -= dt;
+        anomalia->vel_x_atual = 0.0f;
+        anomalia->vel_x_arremesso = 0.0f;
+        anomalia->sendo_atraido_ima = false;
         if (anomalia->timer_eletrificado <= 0.0f) {
             anomalia->timer_eletrificado = 0.0f;
-            anomalia->timer_cooldown_choque = 1.0f;
+            anomalia->timer_cooldown_choque = ELETRICA_INIMIGO_COOLDOWN_CHOQUE;
+            if (anomalia->sala_origem == ELETRICA_SALA_ID &&
+                puzzle_eletrica_resolvido && !(*puzzle_eletrica_resolvido)) {
+                *puzzle_eletrica_resolvido = true;
+                if (particulas != NULL) {
+                    for (int p = 0; p < max_particulas; p++) {
+                        if (particulas[p].ativa && particulas[p].tipo == PARTICULA_CHOQUE) {
+                            particulas[p].ativa = false;
+                        }
+                    }
+                }
+            }
         }
-        anomalia->vel_x_atual = 0.0f;
     }
 
-    float chao_max_y = (anomalia->sala_origem >= 26 && anomalia->sala_origem <= 31)
+    float chao_max_y = (anomalia->sala_origem == 18 || (anomalia->sala_origem >= 26 && anomalia->sala_origem <= 30))
         ? 180.0f
         : ((anomalia->sala_origem == 0) ? 127.0f : 254.0f);
 
@@ -401,12 +406,22 @@ void atualizar_inimigo(Inimigo *anomalia, Jogador *faxineiro,
         anomalia->vel_x_atual = 0.0f;
         anomalia->vel_y = 0.0f;
         anomalia->no_chao = true;
+        anomalia->timer_alerta = 0.0f;
+        anomalia->alerta_jogador_ativo = false;
     } else if (anomalia->sendo_atraido_ima) {
         // Enquanto está preso no campo magnético do "ima", a IA e a gravidade ficam suspensas
         anomalia->vel_x_atual = 0.0f;
         anomalia->vel_y = 0.0f;
+        if (anomalia->timer_alerta > 0.0f) {
+            anomalia->timer_alerta -= (1.0f / (float)FPS);
+            if (anomalia->timer_alerta < 0.0f) anomalia->timer_alerta = 0.0f;
+        }
     } else if (fabsf(anomalia->vel_x_arremesso) > 0.05f) {
         // Movimento de arremesso após soltar o botão do "ima"
+        if (anomalia->timer_alerta > 0.0f) {
+            anomalia->timer_alerta -= (1.0f / (float)FPS);
+            if (anomalia->timer_alerta < 0.0f) anomalia->timer_alerta = 0.0f;
+        }
         anomalia->vel_x_atual = 0.0f;
         float novo_x = anomalia->x + anomalia->vel_x_arremesso;
         if (novo_x - anomalia->w / 2.0f < limite_min_anomalia) {
@@ -442,8 +457,17 @@ void atualizar_inimigo(Inimigo *anomalia, Jogador *faxineiro,
             // Resquício / pote radioativo estacionário
             anomalia->vel_x_atual = 0.0f;
             anomalia->timer_agro = 0;
+            anomalia->timer_alerta = 0.0f;
+            anomalia->alerta_jogador_ativo = false;
         } else if (!anomalia->morto && anomalia->timer_eletrificado <= 0.0f) {
-            // Visão e Agro
+            if (anomalia->timer_alerta > 0.0f) {
+                anomalia->timer_alerta -= (1.0f / (float)FPS);
+                if (anomalia->timer_alerta < 0.0f) {
+                    anomalia->timer_alerta = 0.0f;
+                }
+            }
+
+            // Visão e Agro (inclui detecção vertical ampliada quando o jogador está em cima da plataforma)
             if (sala_atual == anomalia->sala_origem && estado_fade == 0) {
                 float abs_dist_x = fabs(faxineiro->x - anomalia->x);
                 float player_top = (faxineiro->y + faxineiro->h / 2.0f) - faxineiro->body_h;
@@ -451,10 +475,19 @@ void atualizar_inimigo(Inimigo *anomalia, Jogador *faxineiro,
                 float anomalia_top = anomalia->y - anomalia->h / 2.0f;
                 float anomalia_bottom = anomalia->y + anomalia->h / 2.0f;
 
-                bool toque_vertical = (player_bottom >= anomalia_top) && (player_top <= anomalia_bottom);
+                float margem_vertical = (anomalia->sala_origem == ELETRICA_SALA_ID ||
+                                         (faxineiro && faxineiro->tutorial_sala1_feito))
+                    ? ELETRICA_INIMIGO_DETECCAO_VERTICAL
+                    : 0.0f;
+                bool toque_vertical = (player_bottom >= anomalia_top - margem_vertical) &&
+                                      (player_top <= anomalia_bottom + margem_vertical);
 
                 if (abs_dist_x <= anomalia->raio_visao && toque_vertical) {
-                    anomalia->timer_agro = 300;
+                    if (!anomalia->alerta_jogador_ativo || anomalia->timer_agro <= 0) {
+                        anomalia->timer_alerta = INIMIGO_TEMPO_ALERTA_SEG;
+                        anomalia->alerta_jogador_ativo = true;
+                    }
+                    anomalia->timer_agro = ELETRICA_INIMIGO_TEMPO_AGRO_FRAMES;
                     anomalia->alvo_x = faxineiro->x;
                 }
             }
@@ -473,9 +506,13 @@ void atualizar_inimigo(Inimigo *anomalia, Jogador *faxineiro,
                 }
 
                 if (anomalia->timer_agro <= 0) {
-                    anomalia->raio_visao = 180.0f;
+                    anomalia->raio_visao = (anomalia->sala_origem == ELETRICA_SALA_ID)
+                        ? ELETRICA_INIMIGO_RAIO_VISAO
+                        : 180.0f;
+                    anomalia->alerta_jogador_ativo = false;
                 }
             } else {
+                anomalia->alerta_jogador_ativo = false;
                 if (anomalia->timer_patrulha <= 0) {
                     anomalia->timer_patrulha = 60 + (rand() % 120);
                     int acao = rand() % 3;
@@ -494,10 +531,16 @@ void atualizar_inimigo(Inimigo *anomalia, Jogador *faxineiro,
             }
         } else if (anomalia->timer_eletrificado > 0.0f) {
             anomalia->vel_x_atual = 0.0f;
+            if (anomalia->timer_alerta > 0.0f) {
+                anomalia->timer_alerta -= (1.0f / (float)FPS);
+                if (anomalia->timer_alerta < 0.0f) anomalia->timer_alerta = 0.0f;
+            }
         } else {
             // Corpo pós-morte: para de patrulhar imediatamente e congela animação _bre
             anomalia->vel_x_atual = 0.0f;
             anomalia->timer_agro = 0;
+            anomalia->timer_alerta = 0.0f;
+            anomalia->alerta_jogador_ativo = false;
             anomalia->frame_animacao = 0;
             anomalia->tempo_animacao = 0;
         }
@@ -523,6 +566,20 @@ void atualizar_inimigo(Inimigo *anomalia, Jogador *faxineiro,
         if (anomalia->vel_x_atual != 0) {
             float futuro_x = anomalia->x + anomalia->vel_x_atual;
             bool bateu_parede = (futuro_x - anomalia->w / 2 < limite_min_anomalia || futuro_x + anomalia->w / 2 > limite_anomalia);
+
+            // Na Sala 11, durante patrulha ociosa (sem perseguir o jogador), evita entrar sozinho na zona de choque
+            if (anomalia->sala_origem == ELETRICA_SALA_ID && anomalia->timer_agro <= 0) {
+                float margem_patrulha = 6.0f;
+                if (anomalia->vel_x_atual > 0.0f &&
+                    anomalia->x + anomalia->w / 2.0f <= ELETRICA_CHOQUE_X1 &&
+                    futuro_x + anomalia->w / 2.0f > ELETRICA_CHOQUE_X1 - margem_patrulha) {
+                    bateu_parede = true;
+                } else if (anomalia->vel_x_atual < 0.0f &&
+                           anomalia->x - anomalia->w / 2.0f >= ELETRICA_CHOQUE_X2 &&
+                           futuro_x - anomalia->w / 2.0f < ELETRICA_CHOQUE_X2 + margem_patrulha) {
+                    bateu_parede = true;
+                }
+            }
 
             for (int e = 0; e < total_escadas; e++) {
                 if (escadas[e].sala != anomalia->sala_origem) continue;
@@ -807,9 +864,10 @@ void atualizar_inimigo(Inimigo *anomalia, Jogador *faxineiro,
         }
     }
 
-    if (!anomalia->morto) {
+    if (!anomalia->morto || anomalia->timer_eletrificado > 0.0f) {
+        int intervalo_anim = (anomalia->timer_eletrificado > 0.0f) ? 4 : 30;
         anomalia->tempo_animacao++;
-        if (anomalia->tempo_animacao >= 30) {
+        if (anomalia->tempo_animacao >= intervalo_anim) {
             anomalia->tempo_animacao = 0;
             anomalia->frame_animacao = 1 - anomalia->frame_animacao;
         }

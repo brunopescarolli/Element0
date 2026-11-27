@@ -4,10 +4,10 @@
 #include "defs.h"
 #include "render.h"
 
-#define TOTAL_PLATAFORMAS 35
-#define TOTAL_PORTAS 62
-#define TOTAL_ESCADAS 8
-#define TOTAL_ELEVADORES 6
+#define TOTAL_PLATAFORMAS 29
+#define TOTAL_PORTAS 48
+#define TOTAL_ESCADAS 9
+#define TOTAL_ELEVADORES 5
 #define MAX_TEXTOS_FLUTUANTES 8
 
 typedef struct {
@@ -79,6 +79,15 @@ typedef struct {
     float cutscene_timer_etapa;
     float cutscene_timer_skip;
     bool esc_bloqueado_pos_cutscene;
+
+    int modo_contexto;
+    int alvo_zoom_contexto;
+    float timer_bloqueio_contexto;
+    float progresso_zoom_contexto;
+    char texto_fala_faxineiro[96];
+    bool sala1_tutorial_feito;
+    bool tutorial_ima_feito;
+    int colisoes_preso_escadaria5;
 
     Plataforma mundo_plataformas[TOTAL_PLATAFORMAS];
     Porta mundo_portas[TOTAL_PORTAS];

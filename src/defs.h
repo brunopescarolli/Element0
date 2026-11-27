@@ -40,6 +40,128 @@
 #define ESTUFA_REFIL_2_X            375.0f
 #define ESTUFA_REFIL_Y              242.0f
 
+// ============================================================================
+// CONFIGURAÇÕES DA SALA 11 (FASE DA ELÉTRICA) - AJUSTE MANUAL RÁPIDO
+// ============================================================================
+#define ELETRICA_SALA_ID                    11
+#define ELETRICA_CHAO_Y                     254.0f
+#define ELETRICA_BG_CAMINHO_1               "assets/sprites/background/eletrica.png"
+#define ELETRICA_BG_CAMINHO_2               "assets/sprites/background/eletrica.jpg"
+#define ELETRICA_BG_CAMINHO_3               "assets/sprites/eletrica.png"
+
+// 1. Plataforma Superior (ponta a ponta, 20px mais baixa, atravessável com S) e Escada
+#define ELETRICA_PLAT_X                     0.0f
+#define ELETRICA_PLAT_Y                     150.0f
+#define ELETRICA_PLAT_W                     ((float)LARGURA_MAPA)
+#define ELETRICA_PLAT_H                     8.0f
+#define ELETRICA_PLAT_ATRAVESSAVEL          true
+#define ELETRICA_PLAT_DESCER_GRACE_FRAMES   15
+#define ELETRICA_PLAT_DESCER_IMPULSO_Y      2.0f
+#define ELETRICA_PLAT_DESCER_VEL_Y_INICIAL  1.2f
+
+// Escada para subir/descer da plataforma (direcao: 0 = vertical estilo escadaria, -1 ou 1 = rampa)
+#define ELETRICA_ESCADA_X                   50.0f
+#define ELETRICA_ESCADA_Y                   ELETRICA_PLAT_Y
+#define ELETRICA_ESCADA_W                   24.0f
+#define ELETRICA_ESCADA_H                   (ELETRICA_CHAO_Y - ELETRICA_PLAT_Y)
+#define ELETRICA_ESCADA_DIRECAO             0
+
+// 2. Ímã (Eletroímã) e Baterias da Fase da Elétrica
+#define ELETRICA_IMA_X                      420.0f
+#define ELETRICA_IMA_Y                      ELETRICA_CHAO_Y
+#define ELETRICA_IMA_RAIO_INTERACAO         30.0f
+#define ELETRICA_IMA_ALCANCE_X              220.0f
+#define ELETRICA_IMA_ALCANCE_Y              175.0f
+#define ELETRICA_IMA_VEL_ATRACAO            2.6f
+#define ELETRICA_IMA_FORCA_ARREMESSO_X      6.5f
+#define ELETRICA_IMA_FORCA_ARREMESSO_Y      (-2.8f)
+
+#define ELETRICA_BATERIA_W                  12.0f
+#define ELETRICA_BATERIA_H                  12.0f
+
+// Bateria 1: Em cima da plataforma, posicionada para a direita
+#define ELETRICA_BATERIA1_OFFSET_DIR        48.0f
+#define ELETRICA_BATERIA1_X                 (ELETRICA_PLAT_X + ELETRICA_PLAT_W - ELETRICA_BATERIA1_OFFSET_DIR)
+#define ELETRICA_BATERIA1_Y                 (ELETRICA_PLAT_Y - ELETRICA_BATERIA_H)
+
+// Bateria 2: Ao lado do ímã (offset horizontal/vertical configurável em relação ao ímã)
+#define ELETRICA_BATERIA2_OFFSET_X          24.0f
+#define ELETRICA_BATERIA2_OFFSET_Y          0.0f
+#define ELETRICA_BATERIA2_X                 (ELETRICA_IMA_X + ELETRICA_BATERIA2_OFFSET_X)
+#define ELETRICA_BATERIA2_Y                 (ELETRICA_IMA_Y - ELETRICA_BATERIA_H + ELETRICA_BATERIA2_OFFSET_Y)
+
+// 3. Barreira de Choque (altura ajustada para impedir pulo limpo por cima) e Knockback Oposto
+#define ELETRICA_CHOQUE_X                   225.0f
+#define ELETRICA_CHOQUE_Y                   ELETRICA_CHAO_Y
+#define ELETRICA_CHOQUE_OFFSET_Y            0.0f
+#define ELETRICA_CHOQUE_BASE_Y              (ELETRICA_CHOQUE_Y + ELETRICA_CHOQUE_OFFSET_Y)
+#define ELETRICA_CHOQUE_W                   20.0f
+#define ELETRICA_CHOQUE_H                   40.0f
+#define ELETRICA_CHOQUE_X1                  (ELETRICA_CHOQUE_X - (ELETRICA_CHOQUE_W * 0.5f))
+#define ELETRICA_CHOQUE_X2                  (ELETRICA_CHOQUE_X + (ELETRICA_CHOQUE_W * 0.5f))
+#define ELETRICA_CHOQUE_TOPO_Y              (ELETRICA_CHOQUE_BASE_Y - ELETRICA_CHOQUE_H)
+#define ELETRICA_CHOQUE_DANO                15.0f
+#define ELETRICA_CHOQUE_COOLDOWN_FRAMES     45
+#define ELETRICA_CHOQUE_KNOCKBACK_X         4.8f
+#define ELETRICA_CHOQUE_KNOCKBACK_Y         (-3.2f)
+#define ELETRICA_CHOQUE_SEMPRE_ATIVO        0
+
+// Sprite choque.png piscando (caminhos com fallback para choque1.png/choque2.png, posição/offset, escala e frequência/alpha do pisca)
+#define ELETRICA_CHOQUE_SPRITE_CAMINHO_1    "assets/sprites/choque.png"
+#define ELETRICA_CHOQUE_SPRITE_CAMINHO_2    "assets/sprites/choque1.png"
+#define ELETRICA_CHOQUE_SPRITE_CAMINHO_3    "assets/sprites/props/choque.png"
+#define ELETRICA_CHOQUE_SPRITE_CAMINHO_4    "assets/sprites/background/choque.png"
+#define ELETRICA_CHOQUE2_SPRITE_CAMINHO_1   "assets/sprites/choque2.png"
+#define ELETRICA_CHOQUE2_SPRITE_CAMINHO_2   "assets/sprites/props/choque2.png"
+#define ELETRICA_CHOQUE_SPRITE_OFFSET_X     0.0f
+#define ELETRICA_CHOQUE_SPRITE_OFFSET_Y     0.0f
+#define ELETRICA_CHOQUE_SPRITE_ESCALA       2.0f
+#define ELETRICA_CHOQUE_SPRITE_ESCALA_X     1.0f
+#define ELETRICA_CHOQUE_SPRITE_ESCALA_Y     1.0f
+#define ELETRICA_CHOQUE_SPRITE_USAR_HITBOX  0
+#define ELETRICA_CHOQUE_ALTERNAR_FRAMES     1
+#define ELETRICA_CHOQUE_PISCA_VELOCIDADE_HZ 8.0f
+#define ELETRICA_CHOQUE_PISCA_DUTY_CYCLE    0.65f
+#define ELETRICA_CHOQUE_PISCA_SUAVE         1
+#define ELETRICA_CHOQUE_PISCA_ALPHA_MIN     0.15f
+#define ELETRICA_CHOQUE_PISCA_ALPHA_MAX     1.00f
+#define ELETRICA_CHOQUE_EMITIR_FAISCAS_CONTINUAS 0
+
+// Parâmetros das faíscas de impacto ao receber choque
+#define ELETRICA_FAISCA_INTERVALO_FRAMES    3
+#define ELETRICA_FAISCA_QTD_POR_CICLO       3
+#define ELETRICA_FAISCA_QTD_IMPACTO         12
+#define ELETRICA_FAISCA_VEL_X_MAX           1.2f
+#define ELETRICA_FAISCA_VEL_Y_MIN           1.0f
+#define ELETRICA_FAISCA_VEL_Y_MAX           2.4f
+#define ELETRICA_FAISCA_VIDA_FRAMES         14.0f
+#define ELETRICA_FAISCA_TAMANHO             2.0f
+#define ELETRICA_FAISCA_FREQ_ARCO_HZ        14.0
+
+// 4. Prop da Fase da Elétrica (prop2.png) - Renderizado em primeiro plano (acima do jogador)
+#define ELETRICA_PROP2_CAMINHO_1            "assets/sprites/props/prop2.png"
+#define ELETRICA_PROP2_CAMINHO_2            "assets/sprites/prop2.png"
+#define ELETRICA_PROP2_X                    215.0f
+#define ELETRICA_PROP2_Y                    177.0f
+#define ELETRICA_PROP2_W                    195.0f
+#define ELETRICA_PROP2_H                    80.0f
+#define ELETRICA_PROP2_ESCALA               1.0f
+#define ELETRICA_PROP2_USAR_TAMANHO_FIXO    1
+#define ELETRICA_PROP2_NA_FRENTE            1
+#define ELETRICA_PROP2_MOSTRAR_FALLBACK     1
+
+// 5. Inimigo Condutor, Perseguição em Plataforma e Fechamento do Circuito
+#define ELETRICA_INIMIGO_SPAWN_X            150.0f
+#define ELETRICA_INIMIGO_SPAWN_Y            (ELETRICA_CHAO_Y - 15.0f)
+#define ELETRICA_INIMIGO_VELOCIDADE         0.55f
+#define ELETRICA_INIMIGO_RAIO_VISAO         220.0f
+#define ELETRICA_INIMIGO_DETECCAO_VERTICAL  160.0f
+#define ELETRICA_INIMIGO_TEMPO_AGRO_FRAMES  300
+#define ELETRICA_ELETROCUTADO_DURACAO_SEG   3.0f
+#define ELETRICA_INIMIGO_TEMPO_CHOQUE_SEG   ELETRICA_ELETROCUTADO_DURACAO_SEG
+#define ELETRICA_INIMIGO_COOLDOWN_CHOQUE    1.0f
+#define ELETRICA_CIRCUITO_ALTURA_DETECCAO   ELETRICA_CHOQUE_H
+
 // Bloco Conjunto no HUB: Numeração dos Andares + Mini Mapa Interativo da Estação
 // Ajuste HUB_MAPA_BLOCO_OFFSET_X e HUB_MAPA_BLOCO_OFFSET_Y para mover todo o grupo junto
 #define HUB_MAPA_BLOCO_BASE_X       176.0f
@@ -133,7 +255,7 @@
 #define CUTSCENE_TEMPO_SKIP_ESC         1.5f
 
 static inline bool sala_eh_hub(int sala) {
-    return (sala == 2 || sala == 3 || sala == 5 || sala == 6 || sala == 12 || sala == 15);
+    return (sala == 2 || sala == 3 || sala == 6 || sala == 12 || sala == 15);
 }
 
 static inline int obter_andar_hub(int sala) {
@@ -143,7 +265,6 @@ static inline int obter_andar_hub(int sala) {
         case 6:  return 3;
         case 3:  return 4;
         case 2:  return 5;
-        case 5:  return 6;
         default: return 0;
     }
 }
@@ -195,6 +316,41 @@ enum ModoScanner {
     SCANNER_DETALHES,
     SCANNER_MENU
 };
+
+enum ModoContexto {
+    CONTEXTO_NENHUM = 0,
+    CONTEXTO_SALA1_ZOOM_SCAN,
+    CONTEXTO_SCAN_ZOOM,
+    CONTEXTO_FALA_FAXINEIRO,
+    CONTEXTO_IMA_ZOOM
+};
+
+enum AlvoZoomContexto {
+    ZOOM_ALVO_NENHUM = 0,
+    ZOOM_ALVO_INIMIGO,
+    ZOOM_ALVO_JOGADOR
+};
+
+#define CONTEXTO_TEMPO_BLOQUEIO_INPUT 1.0f
+#define CONTEXTO_ZOOM_FATOR           2.0f
+#define CONTEXTO_ZOOM_DURACAO_SEG     0.85f
+#define CONTEXTO_ZOOM_OUT_DURACAO_SEG 0.65f
+
+// Tempo de exibição do indicador "!" quando qualquer inimigo percebe o jogador (em segundos)
+#define INIMIGO_TEMPO_ALERTA_SEG      1.5f
+
+// Sala 1: Posição fixa do inimigo perto do final da sala à direita
+#define SALA1_INIMIGO_SPAWN_X         420.0f
+#define SALA1_INIMIGO_SPAWN_CHAO_Y    254.0f
+#define SALA1_INIMIGO_SPAWN_Y         (SALA1_INIMIGO_SPAWN_CHAO_Y - 15.0f)
+
+// Configurações visuais do balão de fala do faxineiro (escala da fonte e bloco compacto)
+#define BALAO_FALA_ESCALA_FONTE       0.5f
+#define BALAO_FALA_LARGURA_MAX_TEXTO  64.0f
+#define BALAO_FALA_PAD_X              4.0f
+#define BALAO_FALA_PAD_Y              3.5f
+#define BALAO_FALA_ESPACO_LINHA       2.0f
+#define BALAO_FALA_MAX_LINHAS         8
 
 #define SCANNER_PAINEL_X 347.0f
 #define SCANNER_PAINEL_Y 6.0f
@@ -309,7 +465,10 @@ typedef struct {
     bool scanner_ativo;
     float vel_x_knockback;
     int timer_efeito_termico;
+    int timer_atravessar_plat;
     float alpha_spawn;
+    bool tutorial_sala1_feito;
+    bool tutorial_ima_feito;
 } Jogador;
 
 typedef struct {
@@ -490,6 +649,8 @@ typedef struct {
 
     int timer_agro;
     int timer_patrulha;
+    float timer_alerta;
+    bool alerta_jogador_ativo;
 
     float timer_eletrificado;
     float timer_cooldown_choque;

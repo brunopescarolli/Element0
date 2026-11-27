@@ -19,10 +19,6 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
 
     float limite_min_x = (*sala_atual == 10) ? ESTUFA_PAREDE_INVISIVEL_X : 0.0f;
     float limite_mapa_x = (*sala_atual == 0) ? (LARGURA_MAPA / 2.0f) : LARGURA_MAPA;
-    if (*sala_atual == 11 && !puzzle_eletrica_resolvido) {
-        // Trava/porta elétrica fechada na Sala 11 bloqueia passagem para a câmara da arma "ima"
-        limite_mapa_x = 370.0f;
-    }
 
     // Sala 9: Terminal de Emergência interativo (x = 240, chão y = 254) - acionado com [E]
     if (terminal_sala9_aberto) {
@@ -97,18 +93,45 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
         }
     }
 
+    if (faxineiro->timer_atravessar_plat > 0) {
+        faxineiro->timer_atravessar_plat--;
+    }
+
+    // Verificar se o jogador está apoiado sobre uma plataforma atravessável e apertou S para descer
+    bool iniciou_descida_plataforma = false;
+    if (faxineiro->no_chao && input->acao_descer) {
+        float pe_atual_plat = faxineiro->y + faxineiro->h / 2.0f;
+        for (int p = 0; p < total_plat; p++) {
+            if (plataformas[p].sala != *sala_atual || !plataformas[p].atravessavel) continue;
+            Plataforma pl = plataformas[p];
+            if (faxineiro->x + faxineiro->w / 2.0f > pl.x &&
+                faxineiro->x - faxineiro->w / 2.0f < pl.x + pl.w &&
+                fabsf(pe_atual_plat - pl.y) <= 4.0f) {
+                faxineiro->timer_atravessar_plat = ELETRICA_PLAT_DESCER_GRACE_FRAMES;
+                faxineiro->y = pl.y - (faxineiro->h / 2.0f) + ELETRICA_PLAT_DESCER_IMPULSO_Y;
+                if (faxineiro->vel_y < ELETRICA_PLAT_DESCER_VEL_Y_INICIAL) {
+                    faxineiro->vel_y = ELETRICA_PLAT_DESCER_VEL_Y_INICIAL;
+                }
+                faxineiro->no_chao = false;
+                faxineiro->escalando = false;
+                iniciou_descida_plataforma = true;
+                break;
+            }
+        }
+    }
+
     // Verificar contato com escada vertical estilo marinheiro (direcao == 0)
     int indice_escada_vertical = -1;
     for (int e = 0; e < total_escadas; e++) {
         if (escadas[e].sala != *sala_atual || escadas[e].direcao != 0) continue;
         Escada esc = escadas[e];
-        float player_left = faxineiro->x - faxineiro->body_w / 2.0;
-        float player_right = faxineiro->x + faxineiro->body_w / 2.0;
-        float player_top = (faxineiro->y + faxineiro->h / 2.0) - faxineiro->body_h;
-        float player_bottom = faxineiro->y + faxineiro->h / 2.0;
+        float player_left = faxineiro->x - faxineiro->body_w / 2.0f;
+        float player_right = faxineiro->x + faxineiro->body_w / 2.0f;
+        float player_top = (faxineiro->y + faxineiro->h / 2.0f) - faxineiro->body_h;
+        float player_bottom = faxineiro->y + faxineiro->h / 2.0f;
 
         if (player_right > esc.x && player_left < esc.x + esc.w &&
-            player_bottom > esc.y && player_top < esc.y + esc.h) {
+            player_bottom >= esc.y - 4.0f && player_top < esc.y + esc.h) {
             indice_escada_vertical = e;
             break;
         }
@@ -116,10 +139,27 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
 
     if (indice_escada_vertical == -1) {
         faxineiro->escalando = false;
-    } else if (!faxineiro->escalando && (input->acao_entrar || input->acao_descer)) {
-        faxineiro->escalando = true;
-        faxineiro->vel_y = 0;
-        faxineiro->no_chao = false;
+    } else if (!faxineiro->escalando && !iniciou_descida_plataforma && faxineiro->timer_atravessar_plat <= 0) {
+        Escada esc_v = escadas[indice_escada_vertical];
+        float pe_atual = faxineiro->y + faxineiro->h / 2.0f;
+        if (esc_v.y > 0.0f) {
+            bool no_topo_escada = (pe_atual <= esc_v.y + 2.0f);
+            bool na_base_escada = (pe_atual >= esc_v.y + esc_v.h - 2.0f);
+            if ((no_topo_escada && input->acao_descer) ||
+                (na_base_escada && input->acao_entrar) ||
+                (!no_topo_escada && !na_base_escada && (input->acao_entrar || input->acao_descer))) {
+                faxineiro->escalando = true;
+                faxineiro->vel_y = 0.0f;
+                faxineiro->no_chao = false;
+                if (no_topo_escada && input->acao_descer) {
+                    faxineiro->y += 2.0f;
+                }
+            }
+        } else if (input->acao_entrar || input->acao_descer) {
+            faxineiro->escalando = true;
+            faxineiro->vel_y = 0.0f;
+            faxineiro->no_chao = false;
+        }
     }
 
     // Proximidade e animação das portas
@@ -171,10 +211,13 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
                     float anomalia_top = anomalia->y - anomalia->h / 2.0;
                     float anomalia_bottom = anomalia->y + anomalia->h / 2.0;
 
-                    bool toque_vertical = (player_bottom >= anomalia_top) && (player_top <= anomalia_bottom);
+                    float margem_vertical = (*sala_atual == ELETRICA_SALA_ID || faxineiro->tutorial_sala1_feito)
+                        ? ELETRICA_INIMIGO_DETECCAO_VERTICAL : 0.0f;
+                    bool toque_vertical = (player_bottom >= anomalia_top - margem_vertical) &&
+                                          (player_top <= anomalia_bottom + margem_vertical);
 
                     if (abs_dist_x <= anomalia->raio_visao && toque_vertical) {
-                        anomalia->timer_agro = 300;
+                        anomalia->timer_agro = ELETRICA_INIMIGO_TEMPO_AGRO_FRAMES;
                         anomalia->alvo_x = p.x + p.w / 2;
                     }
                 }
@@ -247,18 +290,20 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
                 faxineiro->y += velocidade_atual;
             }
 
-            float min_y = esc.y + faxineiro->body_h - (faxineiro->h / 2.0);
-            float max_y = esc.y + esc.h - (faxineiro->h / 2.0);
+            float min_y = (esc.y > 0.0f)
+                ? (esc.y - (faxineiro->h / 2.0f))
+                : (esc.y + faxineiro->body_h - (faxineiro->h / 2.0f));
+            float max_y = esc.y + esc.h - (faxineiro->h / 2.0f);
 
-            // Escadaria 05 (Sala 30): Verifica se o inimigo magnético está bloqueando o topo da escada
-            bool topo_escada5_bloqueado = false;
-            if (*sala_atual == 30 && anomalia && anomalia->ativo && anomalia->sala_origem == 30) {
+            // Escadaria 04 (Sala 29): Verifica se o inimigo magnético está bloqueando o topo da escada
+            bool topo_escada4_bloqueado = false;
+            if (*sala_atual == 29 && anomalia && anomalia->ativo && anomalia->sala_origem == 29) {
                 bool ocupa_topo = anomalia->preso_topo_escada ||
                                   (anomalia->x + anomalia->w / 2.0f > 60.0f &&
                                    anomalia->x - anomalia->w / 2.0f < 100.0f &&
                                    anomalia->y - anomalia->h / 2.0f < 55.0f);
                 if (ocupa_topo) {
-                    topo_escada5_bloqueado = true;
+                    topo_escada4_bloqueado = true;
                     float limite_abaixo_inimigo = (anomalia->y + anomalia->h / 2.0f) + faxineiro->body_h - (faxineiro->h / 2.0f) + 2.0f;
                     if (min_y < limite_abaixo_inimigo) {
                         min_y = limite_abaixo_inimigo;
@@ -266,8 +311,22 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
                 }
             }
 
-            if (faxineiro->y < min_y) faxineiro->y = min_y;
-            if (faxineiro->y > max_y) faxineiro->y = max_y;
+            if (faxineiro->y <= min_y) {
+                faxineiro->y = min_y;
+                if (esc.y > 0.0f && input->acao_entrar) {
+                    faxineiro->escalando = false;
+                    faxineiro->no_chao = true;
+                    faxineiro->vel_y = 0.0f;
+                }
+            }
+            if (faxineiro->y >= max_y) {
+                faxineiro->y = max_y;
+                if (esc.y > 0.0f && input->acao_descer) {
+                    faxineiro->escalando = false;
+                    faxineiro->no_chao = true;
+                    faxineiro->vel_y = 0.0f;
+                }
+            }
 
             // Transição entre andares pelas caixas invisíveis (tipo == 2) no topo e base da escada
             float player_left = faxineiro->x - faxineiro->body_w / 2.0;
@@ -283,8 +342,8 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
                                     (player_bottom > p.y) && (player_top < p.y + p.h);
                 bool caixa_topo = (p.y < ALTURA_MAPA / 2.0);
 
-                // Desativa o gatilho de subida da Escadaria 05 enquanto o inimigo magnético ocupa o topo
-                if (caixa_topo && topo_escada5_bloqueado) {
+                // Desativa o gatilho de subida da Escadaria 04 enquanto o inimigo magnético ocupa o topo
+                if (caixa_topo && topo_escada4_bloqueado) {
                     continue;
                 }
 
@@ -338,14 +397,109 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
         faxineiro->y += faxineiro->vel_y;
         faxineiro->no_chao = false;
 
-        // Resolução de colisões com plataformas e escadas
-        resolve_platform_collisions(faxineiro->x, &faxineiro->y, faxineiro->w, faxineiro->h, &faxineiro->vel_y, &faxineiro->no_chao, *sala_atual, plataformas, total_plat, input->acao_descer);
-        resolve_ladder_collisions(faxineiro->x, &faxineiro->y, faxineiro->w, faxineiro->h, &faxineiro->vel_y, &faxineiro->no_chao, input->eixo_x, *sala_atual, escadas, total_escadas, input->acao_descer);
+        // Resolução de colisões com plataformas e escadas (respeitando o grace timer de descida com S)
+        bool ignorar_plat_atravessavel = input->acao_descer || (faxineiro->timer_atravessar_plat > 0);
+        resolve_platform_collisions(faxineiro->x, &faxineiro->y, faxineiro->w, faxineiro->h, &faxineiro->vel_y, &faxineiro->no_chao, *sala_atual, plataformas, total_plat, ignorar_plat_atravessavel);
+        resolve_ladder_collisions(faxineiro->x, &faxineiro->y, faxineiro->w, faxineiro->h, &faxineiro->vel_y, &faxineiro->no_chao, input->eixo_x, *sala_atual, escadas, total_escadas, ignorar_plat_atravessavel);
 
         if (faxineiro->y + faxineiro->h / 2.0 > ALTURA_MAPA) {
             faxineiro->y = ALTURA_MAPA - (faxineiro->h / 2.0);
             faxineiro->vel_y = 0;
             faxineiro->no_chao = true;
+        }
+    }
+
+    // Sala 11 (Fase da Elétrica): Barreira de choque vertical (altura que impede pulo limpo por cima) e knockback oposto
+    // Desativada definitivamente assim que o inimigo condutor fecha o circuito (puzzle_eletrica_resolvido == true)
+    if (*sala_atual == ELETRICA_SALA_ID && (ELETRICA_CHOQUE_SEMPRE_ATIVO || !puzzle_eletrica_resolvido)) {
+        if (ELETRICA_CHOQUE_EMITIR_FAISCAS_CONTINUAS && particulas != NULL) {
+            static int timer_faisca_chao = 0;
+            timer_faisca_chao++;
+            if (timer_faisca_chao >= ELETRICA_FAISCA_INTERVALO_FRAMES) {
+                timer_faisca_chao = 0;
+                for (int f = 0; f < ELETRICA_FAISCA_QTD_POR_CICLO; f++) {
+                    float pct_x = (float)(rand() % 100) / 100.0f;
+                    float pct_y = (float)(rand() % 100) / 100.0f;
+                    float fx = ELETRICA_CHOQUE_X1 + pct_x * ELETRICA_CHOQUE_W;
+                    float fy = ELETRICA_CHOQUE_BASE_Y - 1.0f - (pct_y * (ELETRICA_CHOQUE_H - 2.0f));
+                    float fvx = (((float)(rand() % 200) / 100.0f) - 1.0f) * ELETRICA_FAISCA_VEL_X_MAX;
+                    float fvy = -(ELETRICA_FAISCA_VEL_Y_MIN +
+                                  ((float)(rand() % 100) / 100.0f) * (ELETRICA_FAISCA_VEL_Y_MAX - ELETRICA_FAISCA_VEL_Y_MIN));
+                    float dist_ate_topo = fy - ELETRICA_CHOQUE_TOPO_Y;
+                    float vida_max_coluna = (fabsf(fvy) > 0.1f) ? (dist_ate_topo / fabsf(fvy)) + 4.0f : ELETRICA_FAISCA_VIDA_FRAMES;
+                    float vida_faisca = (vida_max_coluna < ELETRICA_FAISCA_VIDA_FRAMES) ? vida_max_coluna : ELETRICA_FAISCA_VIDA_FRAMES;
+                    if (vida_faisca < 5.0f) vida_faisca = 5.0f;
+                    ALLEGRO_COLOR cor_faisca = (rand() % 2 == 0)
+                        ? al_map_rgb(255, 240, 90)
+                        : al_map_rgb(100, 235, 255);
+                    instanciar_particula(particulas, max_particulas, fx, fy, fvx, fvy,
+                                         vida_faisca, PARTICULA_CHOQUE, cor_faisca, ELETRICA_FAISCA_TAMANHO);
+                }
+            }
+        }
+
+        float p_left_chq = faxineiro->x - faxineiro->body_w / 2.0f;
+        float p_right_chq = faxineiro->x + faxineiro->body_w / 2.0f;
+        float p_top_chq = (faxineiro->y + faxineiro->h / 2.0f) - faxineiro->body_h;
+        float p_bottom_chq = faxineiro->y + faxineiro->h / 2.0f;
+
+        // Hitbox vertical configurável (ELETRICA_CHOQUE_TOPO_Y até ELETRICA_CHOQUE_BASE_Y) que impede pulo por cima
+        float chq_x1 = ELETRICA_CHOQUE_X1;
+        float chq_x2 = ELETRICA_CHOQUE_X2;
+        float chq_y1 = ELETRICA_CHOQUE_TOPO_Y;
+        float chq_y2 = ELETRICA_CHOQUE_BASE_Y;
+
+        if (p_right_chq > chq_x1 && p_left_chq < chq_x2 &&
+            p_bottom_chq > chq_y1 && p_top_chq < chq_y2) {
+            // Direção horizontal oposta ao movimento/aproximação do jogador
+            float dir_kb_choque = 0.0f;
+            if (input->eixo_x > 0.01f || vel_x_aplicada > 0.05f) {
+                dir_kb_choque = -1.0f;
+            } else if (input->eixo_x < -0.01f || vel_x_aplicada < -0.05f) {
+                dir_kb_choque = 1.0f;
+            } else if (faxineiro->x < ELETRICA_CHOQUE_X) {
+                dir_kb_choque = -1.0f;
+            } else if (faxineiro->x > ELETRICA_CHOQUE_X) {
+                dir_kb_choque = 1.0f;
+            } else if (faxineiro->direcao_atual == DIR_DIREITA) {
+                dir_kb_choque = -1.0f;
+            } else {
+                dir_kb_choque = 1.0f;
+            }
+
+            faxineiro->vel_x_knockback = dir_kb_choque * ELETRICA_CHOQUE_KNOCKBACK_X;
+            faxineiro->vel_y = ELETRICA_CHOQUE_KNOCKBACK_Y;
+            faxineiro->no_chao = false;
+            faxineiro->escalando = false;
+
+            if (dir_kb_choque < 0.0f && faxineiro->x + faxineiro->body_w / 2.0f > chq_x1) {
+                faxineiro->x = chq_x1 - (faxineiro->body_w / 2.0f) - 1.0f;
+            } else if (dir_kb_choque > 0.0f && faxineiro->x - faxineiro->body_w / 2.0f < chq_x2) {
+                faxineiro->x = chq_x2 + (faxineiro->body_w / 2.0f) + 1.0f;
+            }
+
+            if (faxineiro->timer_dano == 0) {
+                faxineiro->barra_vida -= ELETRICA_CHOQUE_DANO;
+                if (faxineiro->barra_vida < 0.0f) faxineiro->barra_vida = 0.0f;
+                faxineiro->timer_dano = ELETRICA_CHOQUE_COOLDOWN_FRAMES;
+                instanciar_texto_flutuante(textos, max_textos, faxineiro->x, p_top_chq - 8.0f,
+                                           "* choque eletrico! *", al_map_rgb(255, 240, 90));
+                if (faxineiro->barra_vida <= 0.0f) {
+                    faxineiro->morreu = true;
+                }
+            }
+
+            if (particulas != NULL) {
+                for (int f = 0; f < ELETRICA_FAISCA_QTD_IMPACTO; f++) {
+                    float fx = ELETRICA_CHOQUE_X1 + ((float)(rand() % 100) / 100.0f) * ELETRICA_CHOQUE_W;
+                    float fy = ELETRICA_CHOQUE_BASE_Y - 1.0f - (((float)(rand() % 100) / 100.0f) * ELETRICA_CHOQUE_H);
+                    float fvx = (((float)(rand() % 200) / 100.0f) - 1.0f) * (ELETRICA_FAISCA_VEL_X_MAX * 1.5f);
+                    float fvy = -(ELETRICA_FAISCA_VEL_Y_MIN + ((float)(rand() % 100) / 100.0f) * ELETRICA_FAISCA_VEL_Y_MAX);
+                    ALLEGRO_COLOR cor_imp = (f % 2 == 0) ? al_map_rgb(255, 245, 110) : al_map_rgb(120, 240, 255);
+                    instanciar_particula(particulas, max_particulas, fx, fy, fvx, fvy,
+                                         ELETRICA_FAISCA_VIDA_FRAMES, PARTICULA_CHOQUE, cor_imp, ELETRICA_FAISCA_TAMANHO + 1.0f);
+                }
+            }
         }
     }
 
@@ -369,8 +523,8 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
             anomalia->recebendo_calor = true;
             anomalia->recebendo_calor_jogador = true;
 
-            // Dano elétrico e empurrão (knockback) se o inimigo estiver eletrificado pelo curto-circuito
-            if (anomalia->timer_eletrificado > 0.0f) {
+            // Dano elétrico e empurrão (knockback) se o inimigo estiver eletrificado pelo curto-circuito (apenas enquanto a energia não foi desativada)
+            if (anomalia->timer_eletrificado > 0.0f && (*sala_atual != ELETRICA_SALA_ID || !puzzle_eletrica_resolvido)) {
                 if (faxineiro->timer_dano <= 0) {
                     faxineiro->barra_vida -= 15.0f;
                     if (faxineiro->barra_vida < 0.0f) {

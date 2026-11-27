@@ -2,38 +2,38 @@
 
 static const char *obter_nome_sala(int sala) {
     static const char *nomes[MAX_SALAS] = {
-        "Limpeza (Andar 5)",
-        "Armazem geral (Andar 5)",
+        "Limpeza (Andar 4)",
+        "Armazem geral (Andar 4)",
         "Hall 5 (Andar 5)",
         "Hall 4 (Andar 4)",
-        "Deposito quimico (Andar 5)",
-        "Hall 6 (Andar 6)",
+        "Deposito quimico (Andar 4)",
+        "Desconhecida",
         "Hall 3 (Andar 3)",
-        "Lab solidos (Andar 4)",
-        "Contencao solidos (Andar 4)",
-        "Entrada/saida carga (Andar 5)",
-        "Estufa/reciclagem (Andar 6)",
-        "Eletrica (Andar 6)",
+        "Lab solidos (Andar 2)",
+        "Desconhecida",
+        "Entrada/saida carga (Andar 4)",
+        "Estufa/reciclagem (Andar 5)",
+        "Eletrica (Andar 5)",
         "Hall 2 (Andar 2)",
         "Lab liquidos (Andar 3)",
-        "Contencao liquidos (Andar 3)",
+        "Desconhecida",
         "Hall 1 (Andar 1)",
-        "Lab gasosos (Andar 2)",
-        "Contencao gasosos (Andar 2)",
+        "Lab gasosos (Andar 3)",
+        "Desconhecida",
         "Evacuacao (Andar 1)",
         "Area comum (Andar 1)",
-        "Dormitorios (Andar 1)",
-        "Ala medica (Andar 1)",
+        "Ala medica (Andar 2)",
         "Central (Andar 1)",
-        "Refeitorio (Andar 1)",
+        "Dormitorios (Andar 1)",
         "Banheiros (Andar 1)",
-        "Quarentena (Andar 1)",
+        "Desconhecida",
+        "Desconhecida",
         "Escadaria 1 (Andar 1)",
         "Escadaria 2 (Andar 2)",
         "Escadaria 3 (Andar 3)",
         "Escadaria 4 (Andar 4)",
         "Escadaria 5 (Andar 5)",
-        "Escadaria 6 (Andar 6)"
+        "Desconhecida"
     };
     if (sala >= 0 && sala < MAX_SALAS) return nomes[sala];
     return "Desconhecida";
@@ -1007,6 +1007,209 @@ static void desenhar_pote_radioativo_instavel(float cx, float base_y, float esca
     al_draw_line(x0 + 1.0f * escala, vidro_y2 + 1.0f * escala, x0 + w - 1.0f * escala, vidro_y2 + 1.0f * escala, al_map_rgb(220, 190, 40), 1.0f);
 }
 
+static int quebrar_texto_balao_fala(ALLEGRO_FONT *fonte, const char *texto,
+                                    float escala_fonte, float largura_max_ui,
+                                    char linhas[][96], int max_linhas) {
+    if (!texto || texto[0] == '\0' || max_linhas <= 0) return 0;
+    if (escala_fonte <= 0.05f) escala_fonte = 0.5f;
+    if (largura_max_ui <= 16.0f) largura_max_ui = 64.0f;
+
+    char copia[128];
+    strncpy(copia, texto, sizeof(copia) - 1);
+    copia[sizeof(copia) - 1] = '\0';
+
+    int num_linhas = 0;
+    char linha_atual[96];
+    linha_atual[0] = '\0';
+
+    char *cursor = copia;
+    while (*cursor != '\0') {
+        while (*cursor == ' ' || *cursor == '\t' || *cursor == '\n') {
+            cursor++;
+        }
+        if (*cursor == '\0') break;
+
+        char palavra[96];
+        int pw = 0;
+        while (*cursor != '\0' && *cursor != ' ' && *cursor != '\t' && *cursor != '\n') {
+            if (pw < (int)sizeof(palavra) - 1) {
+                palavra[pw++] = *cursor;
+            }
+            cursor++;
+        }
+        palavra[pw] = '\0';
+
+        if (linha_atual[0] == '\0') {
+            strncpy(linha_atual, palavra, sizeof(linha_atual) - 1);
+            linha_atual[sizeof(linha_atual) - 1] = '\0';
+        } else {
+            char candidata[200];
+            snprintf(candidata, sizeof(candidata), "%s %s", linha_atual, palavra);
+            float larg_cand = fonte ? ((float)al_get_text_width(fonte, candidata) * escala_fonte)
+                                    : ((float)strlen(candidata) * 8.0f * escala_fonte);
+
+            if (larg_cand <= largura_max_ui || num_linhas >= max_linhas - 1) {
+                strncpy(linha_atual, candidata, sizeof(linha_atual) - 1);
+                linha_atual[sizeof(linha_atual) - 1] = '\0';
+            } else {
+                strncpy(linhas[num_linhas], linha_atual, 95);
+                linhas[num_linhas][95] = '\0';
+                num_linhas++;
+                strncpy(linha_atual, palavra, sizeof(linha_atual) - 1);
+                linha_atual[sizeof(linha_atual) - 1] = '\0';
+            }
+        }
+    }
+
+    if (linha_atual[0] != '\0' && num_linhas < max_linhas) {
+        strncpy(linhas[num_linhas], linha_atual, 95);
+        linhas[num_linhas][95] = '\0';
+        num_linhas++;
+    }
+
+    if (num_linhas == 0) {
+        strncpy(linhas[0], texto, 95);
+        linhas[0][95] = '\0';
+        num_linhas = 1;
+    }
+
+    return num_linhas;
+}
+
+static void desenhar_caixa_fala_faxineiro(int sala_atual, const char *texto_fala,
+                                          const Jogador *faxineiro, const Inimigo *anomalia,
+                                          float cam_x, float cam_y, float view_w, float view_h,
+                                          ALLEGRO_FONT *fonte) {
+    if (!fonte || !faxineiro || !texto_fala || texto_fala[0] == '\0') return;
+    if (view_w <= 0.0f || view_h <= 0.0f) return;
+
+    float escala_fonte = BALAO_FALA_ESCALA_FONTE;
+    if (escala_fonte <= 0.05f) escala_fonte = 0.5f;
+    float largura_max_texto = BALAO_FALA_LARGURA_MAX_TEXTO;
+    if (largura_max_texto <= 16.0f) largura_max_texto = 64.0f;
+
+    float esc_ui_x = (float)LARGURA_MAPA / view_w;
+    float esc_ui_y = (float)ALTURA_MAPA / view_h;
+
+    float p_left_w = faxineiro->x - (faxineiro->body_w * 0.5f);
+    float p_right_w = faxineiro->x + (faxineiro->body_w * 0.5f);
+    float p_bottom_w = faxineiro->y + (faxineiro->h * 0.5f);
+    float p_top_w = p_bottom_w - faxineiro->body_h;
+
+    float ui_p_left = (p_left_w - cam_x) * esc_ui_x;
+    float ui_p_right = (p_right_w - cam_x) * esc_ui_x;
+    float ui_p_top = (p_top_w - cam_y) * esc_ui_y;
+    float ui_p_bottom = (p_bottom_w - cam_y) * esc_ui_y;
+    float ui_p_cx = (ui_p_left + ui_p_right) * 0.5f;
+
+    char linhas[BALAO_FALA_MAX_LINHAS][96];
+    int num_linhas = quebrar_texto_balao_fala(fonte, texto_fala, escala_fonte,
+                                              largura_max_texto, linhas, BALAO_FALA_MAX_LINHAS);
+
+    float max_linha_w = 0.0f;
+    for (int i = 0; i < num_linhas; i++) {
+        float lw = (float)al_get_text_width(fonte, linhas[i]) * escala_fonte;
+        if (lw > max_linha_w) max_linha_w = lw;
+    }
+
+    float altura_linha = (float)al_get_font_line_height(fonte) * escala_fonte;
+    if (altura_linha <= 0.0f) altura_linha = 8.0f * escala_fonte;
+    float espaco_linha = BALAO_FALA_ESPACO_LINHA;
+    float texto_h = ((float)num_linhas * altura_linha) + ((float)(num_linhas - 1) * espaco_linha);
+
+    float pad_x = BALAO_FALA_PAD_X;
+    float pad_y = BALAO_FALA_PAD_Y;
+    float box_w = max_linha_w + (pad_x * 2.0f);
+    float box_h = texto_h + (pad_y * 2.0f);
+    float gap_x = 5.0f;
+    float gap_y = 5.0f;
+    float margem = 4.0f;
+
+    bool eh_escadaria = (sala_atual == 18 || (sala_atual >= 26 && sala_atual <= 30));
+    bool bloqueado_topo_escada = (eh_escadaria && ui_p_top < 75.0f) ||
+                                 (sala_atual == 29 && anomalia && anomalia->ativo &&
+                                  anomalia->preso_topo_escada && ui_p_top < 85.0f);
+
+    // Prioridade 1: centralizado horizontalmente acima da cabeça do faxineiro
+    float cand_x = ui_p_cx - (box_w * 0.5f);
+    float cand_y = ui_p_top - gap_y - box_h;
+
+    bool corta_topo = (cand_y < margem) || bloqueado_topo_escada;
+    bool corta_laterais = (cand_x < margem) || ((cand_x + box_w) > ((float)LARGURA_MAPA - margem));
+
+    float box_x = cand_x;
+    float box_y = cand_y;
+
+    if (corta_topo || corta_laterais) {
+        // Prioridade 2: joga para a direita do jogador (se couber na tela sem cortar à direita)
+        float dir_x = ui_p_right + gap_x;
+        float lateral_y = ui_p_top + ((ui_p_bottom - ui_p_top) * 0.35f) - (box_h * 0.5f);
+
+        if ((dir_x + box_w) <= ((float)LARGURA_MAPA - margem)) {
+            box_x = dir_x;
+            box_y = lateral_y;
+        } else {
+            // Prioridade 3: se cortar à direita (ou não couber à direita), joga para a esquerda do jogador
+            box_x = ui_p_left - gap_x - box_w;
+            box_y = lateral_y;
+        }
+    }
+
+    // Clamp seguro nas bordas da tela para nunca ficar fora
+    if (box_x < margem) box_x = margem;
+    if (box_x + box_w > (float)LARGURA_MAPA - margem) box_x = (float)LARGURA_MAPA - margem - box_w;
+    if (box_y < margem) box_y = margem;
+    if (box_y + box_h > (float)ALTURA_MAPA - margem) box_y = (float)ALTURA_MAPA - margem - box_h;
+
+    // Visual da caixa de fala: fundo #000000, borda #55b4a6, texto #91dbd2
+    al_draw_filled_rectangle(box_x, box_y, box_x + box_w, box_y + box_h, al_map_rgb(0x00, 0x00, 0x00));
+    al_draw_rectangle(box_x, box_y, box_x + box_w, box_y + box_h, al_map_rgb(0x55, 0xB4, 0xA6), 1.0f);
+
+    ALLEGRO_TRANSFORM trans_ui;
+    al_copy_transform(&trans_ui, al_get_current_transform());
+
+    ALLEGRO_TRANSFORM trans_texto;
+    al_identity_transform(&trans_texto);
+    al_scale_transform(&trans_texto, escala_fonte, escala_fonte);
+    al_compose_transform(&trans_texto, &trans_ui);
+    al_use_transform(&trans_texto);
+
+    float centro_x_esc = (box_x + (box_w * 0.5f)) / escala_fonte;
+    for (int i = 0; i < num_linhas; i++) {
+        float linha_y_ui = box_y + pad_y + ((float)i * (altura_linha + espaco_linha));
+        al_draw_text(fonte, al_map_rgb(0x91, 0xDB, 0xD2),
+                     centro_x_esc, linha_y_ui / escala_fonte,
+                     ALLEGRO_ALIGN_CENTRE, linhas[i]);
+    }
+
+    al_use_transform(&trans_ui);
+}
+
+static void desenhar_prompt_zoom_contextual(const char *texto_prompt, float alvo_mundo_x, float alvo_topo_mundo_y,
+                                            float cam_x, float cam_y, float view_w, float view_h,
+                                            ALLEGRO_FONT *fonte) {
+    if (!fonte || !texto_prompt || texto_prompt[0] == '\0') return;
+    if (view_w <= 0.0f || view_h <= 0.0f) return;
+
+    float esc_ui_x = (float)LARGURA_MAPA / view_w;
+    float esc_ui_y = (float)ALTURA_MAPA / view_h;
+
+    float ui_x = (alvo_mundo_x - cam_x) * esc_ui_x;
+    float ui_y = (alvo_topo_mundo_y - cam_y) * esc_ui_y - 16.0f;
+
+    float tw = (float)al_get_text_width(fonte, texto_prompt);
+    float th = (float)al_get_font_line_height(fonte);
+    float meia_w = (tw * 0.5f) + 6.0f;
+    float margem = 4.0f;
+
+    if (ui_x - meia_w < margem) ui_x = margem + meia_w;
+    if (ui_x + meia_w > (float)LARGURA_MAPA - margem) ui_x = (float)LARGURA_MAPA - margem - meia_w;
+    if (ui_y < margem + 3.0f) ui_y = margem + 3.0f;
+    if (ui_y + th + 3.0f > (float)ALTURA_MAPA - margem) ui_y = (float)ALTURA_MAPA - margem - th - 3.0f;
+
+    al_draw_text(fonte, al_map_rgb(255, 255, 255), ui_x, ui_y, ALLEGRO_ALIGN_CENTRE, texto_prompt);
+}
+
 void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
                     Item *arma_mop, Item *arma_soprador, Item *arma_ima,
                     Soprador *soprador, Coletavel *refis_agua, int total_refis,
@@ -1021,9 +1224,79 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
                     float alpha_game_over, int opcao_game_over,
                     int modo_scanner, float tempo_scan, int elemento_foco_id, const bool *elemento_descoberto,
                     bool puzzle_eletrica_resolvido, bool terminal_sala9_aberto, bool mapa_estacao_aberto,
+                    int modo_contexto, int alvo_zoom_contexto, float progresso_zoom_contexto, const char *texto_fala_faxineiro,
                     bool mostrar_hitbox, ALLEGRO_FONT *fonte, float largura_camera, float altura_camera) {
 
-    bool eh_escadaria = (sala_atual >= 26 && sala_atual <= 31);
+    float cam_x = 0.0f;
+    float cam_y = 0.0f;
+    float view_w = largura_camera;
+    float view_h = altura_camera;
+
+    bool zoom_inimigo = ((modo_contexto == CONTEXTO_SALA1_ZOOM_SCAN ||
+                          modo_contexto == CONTEXTO_SCAN_ZOOM ||
+                          alvo_zoom_contexto == ZOOM_ALVO_INIMIGO) &&
+                         anomalia && anomalia->ativo && anomalia->sala_origem == sala_atual);
+    bool zoom_ima = ((modo_contexto == CONTEXTO_IMA_ZOOM ||
+                      alvo_zoom_contexto == ZOOM_ALVO_JOGADOR) &&
+                     faxineiro != NULL);
+
+    if (progresso_zoom_contexto > 0.0001f && (zoom_inimigo || zoom_ima)) {
+        float t_zoom = progresso_zoom_contexto;
+        if (t_zoom < 0.0f) t_zoom = 0.0f;
+        if (t_zoom > 1.0f) t_zoom = 1.0f;
+        float s_zoom = t_zoom * t_zoom * (3.0f - (2.0f * t_zoom));
+
+        float alvo_x = largura_camera * 0.5f;
+        float alvo_y = altura_camera * 0.5f;
+        if (modo_contexto == CONTEXTO_IMA_ZOOM ||
+            (alvo_zoom_contexto == ZOOM_ALVO_JOGADOR &&
+             modo_contexto != CONTEXTO_SALA1_ZOOM_SCAN &&
+             modo_contexto != CONTEXTO_SCAN_ZOOM)) {
+            if (faxineiro) {
+                alvo_x = faxineiro->x;
+                alvo_y = (faxineiro->y + (faxineiro->h * 0.5f)) - (faxineiro->body_h * 0.5f);
+            }
+        } else if (zoom_inimigo) {
+            alvo_x = anomalia->x;
+            alvo_y = anomalia->y;
+        }
+
+        float view_w_fim = largura_camera / CONTEXTO_ZOOM_FATOR;
+        float view_h_fim = altura_camera / CONTEXTO_ZOOM_FATOR;
+        float cam_x_fim = alvo_x - (view_w_fim * 0.5f);
+        float cam_y_fim = alvo_y - (view_h_fim * 0.5f);
+        if (cam_x_fim < 0.0f) cam_x_fim = 0.0f;
+        if (cam_y_fim < 0.0f) cam_y_fim = 0.0f;
+        if (cam_x_fim + view_w_fim > largura_camera) cam_x_fim = largura_camera - view_w_fim;
+        if (cam_y_fim + view_h_fim > altura_camera) cam_y_fim = altura_camera - view_h_fim;
+
+        float centro_ini_x = largura_camera * 0.5f;
+        float centro_ini_y = altura_camera * 0.5f;
+        float centro_fim_x = cam_x_fim + (view_w_fim * 0.5f);
+        float centro_fim_y = cam_y_fim + (view_h_fim * 0.5f);
+
+        float zoom_atual = 1.0f + ((CONTEXTO_ZOOM_FATOR - 1.0f) * s_zoom);
+        view_w = largura_camera / zoom_atual;
+        view_h = altura_camera / zoom_atual;
+
+        float centro_x = centro_ini_x + ((centro_fim_x - centro_ini_x) * s_zoom);
+        float centro_y = centro_ini_y + ((centro_fim_y - centro_ini_y) * s_zoom);
+        cam_x = centro_x - (view_w * 0.5f);
+        cam_y = centro_y - (view_h * 0.5f);
+    }
+
+    if (cam_x < 0.0f) cam_x = 0.0f;
+    if (cam_y < 0.0f) cam_y = 0.0f;
+    if (cam_x + view_w > largura_camera) cam_x = largura_camera - view_w;
+    if (cam_y + view_h > altura_camera) cam_y = altura_camera - view_h;
+
+    ALLEGRO_TRANSFORM camera_mundo;
+    al_identity_transform(&camera_mundo);
+    al_translate_transform(&camera_mundo, -cam_x, -cam_y);
+    al_scale_transform(&camera_mundo, (float)LARGURA_JANELA / view_w, (float)ALTURA_JANELA / view_h);
+    al_use_transform(&camera_mundo);
+
+    bool eh_escadaria = (sala_atual >= 26 && sala_atual <= 30);
     bool eh_hub = sala_eh_hub(sala_atual);
     al_draw_filled_rectangle(0.0f, 0.0f, largura_camera, altura_camera, al_map_rgb(30, 30, 30));
 
@@ -1150,6 +1423,29 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
         }
     }
 
+    // Indicador [W] na frente da porta na altura do faxineiro, renderizado ANTES do sprite do jogador (Z-order atrás do jogador)
+    if (fonte && faxineiro && !faxineiro->morreu && !faxineiro->escalando) {
+        float pe_jogador = faxineiro->y + (faxineiro->h * 0.5f);
+        float alt_torso_cabeca = (faxineiro->body_h > 0.0f) ? (faxineiro->body_h * 0.80f) : 42.0f;
+        for (int p = 0; p < total_portas; p++) {
+            if (portas[p].sala_origem != sala_atual) continue;
+            Porta porta = portas[p];
+            if (porta.tipo == 2) continue;
+
+            float chao_porta = porta.y + porta.h;
+            bool pode_entrar_porta = porta.jogador_perto &&
+                                     (faxineiro->x > porta.x) &&
+                                     (faxineiro->x < porta.x + porta.w) &&
+                                     (fabsf(pe_jogador - chao_porta) <= 5.0f);
+            if (pode_entrar_porta) {
+                float prompt_w_x = porta.x + (porta.w * 0.5f);
+                float prompt_w_y = chao_porta - alt_torso_cabeca;
+                if (prompt_w_y < 4.0f) prompt_w_y = 4.0f;
+                al_draw_text(fonte, al_map_rgb(255, 255, 255), prompt_w_x, prompt_w_y, ALLEGRO_ALIGN_CENTRE, "[W]");
+            }
+        }
+    }
+
     ALLEGRO_COLOR cor_plat = al_map_rgb(60, 60, 75);
     ALLEGRO_COLOR cor_borda = al_map_rgb(80, 120, 100);
     for (int p = 0; p < total_plat; p++) {
@@ -1196,7 +1492,9 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
             }
         } else if (sprites->sprite_escada) {
             int flag = (esc.direcao == -1) ? ALLEGRO_FLIP_HORIZONTAL : 0;
-            al_draw_bitmap(sprites->sprite_escada, esc.x, esc.y, flag);
+            float sw = (float)al_get_bitmap_width(sprites->sprite_escada);
+            float sh = (float)al_get_bitmap_height(sprites->sprite_escada);
+            al_draw_scaled_bitmap(sprites->sprite_escada, 0.0f, 0.0f, sw, sh, esc.x, esc.y, esc.w, esc.h, flag);
         } else {
             if (esc.direcao == 1) {
                 al_draw_filled_triangle(esc.x, esc.y + esc.h, esc.x + esc.w, esc.y + esc.h, esc.x + esc.w, esc.y, al_map_rgb(200, 200, 50));
@@ -1213,6 +1511,20 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
             float novo_w = 73.0;
             float novo_h = 42.0;
             al_draw_scaled_bitmap(sprites->sprite_prop1, 0, 0, pw, ph, 322.0, 161.0, novo_w, novo_h, 0);
+        }
+    }
+    if (sala_atual == ELETRICA_SALA_ID && !ELETRICA_PROP2_NA_FRENTE) {
+        if (sprites->sprite_prop2) {
+            float pw = (float)al_get_bitmap_width(sprites->sprite_prop2);
+            float ph = (float)al_get_bitmap_height(sprites->sprite_prop2);
+            float novo_w = ELETRICA_PROP2_USAR_TAMANHO_FIXO ? (ELETRICA_PROP2_W * ELETRICA_PROP2_ESCALA) : (pw * ELETRICA_PROP2_ESCALA);
+            float novo_h = ELETRICA_PROP2_USAR_TAMANHO_FIXO ? (ELETRICA_PROP2_H * ELETRICA_PROP2_ESCALA) : (ph * ELETRICA_PROP2_ESCALA);
+            al_draw_scaled_bitmap(sprites->sprite_prop2, 0.0f, 0.0f, pw, ph, ELETRICA_PROP2_X, ELETRICA_PROP2_Y, novo_w, novo_h, 0);
+        } else if (ELETRICA_PROP2_MOSTRAR_FALLBACK) {
+            float dw = ELETRICA_PROP2_W * ELETRICA_PROP2_ESCALA;
+            float dh = ELETRICA_PROP2_H * ELETRICA_PROP2_ESCALA;
+            al_draw_filled_rectangle(ELETRICA_PROP2_X, ELETRICA_PROP2_Y + 6.0f, ELETRICA_PROP2_X + dw, ELETRICA_PROP2_Y + dh, al_map_rgb(42, 48, 58));
+            al_draw_rectangle(ELETRICA_PROP2_X, ELETRICA_PROP2_Y + 6.0f, ELETRICA_PROP2_X + dw, ELETRICA_PROP2_Y + dh, al_map_rgb(95, 110, 130), 1.0f);
         }
     }
 
@@ -1242,35 +1554,62 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
         }
     }
 
-    // --- SALA 11: Puzzle de Curto-Circuito e Tranca Elétrica ---
-    if (sala_atual == 11) {
-        ALLEGRO_COLOR cor_fio = puzzle_eletrica_resolvido ? al_map_rgb(70, 240, 130) : al_map_rgb(255, 200, 40);
-        // Fiação / trilhos conectando o ponto de circuito aberto (x=270) até a porta elétrica (x=370)
-        al_draw_line(270.0f, 253.0f, 370.0f, 253.0f, cor_fio, 2.0f);
-        al_draw_line(370.0f, 253.0f, 370.0f, 180.0f, cor_fio, 2.0f);
+    // --- SALA 11: Choque Elétrico (choque.png piscando enquanto ativo; desligado após condutor fechar circuito) ---
+    if (sala_atual == ELETRICA_SALA_ID) {
+        if (ELETRICA_CHOQUE_SEMPRE_ATIVO || !puzzle_eletrica_resolvido) {
+            double t_choque = al_get_time() * (double)ELETRICA_CHOQUE_PISCA_VELOCIDADE_HZ;
+            int ciclo_choque = (int)t_choque;
+            float fase_ciclo = (float)(t_choque - (double)ciclo_choque);
+            bool visivel_no_ciclo = (fase_ciclo <= ELETRICA_CHOQUE_PISCA_DUTY_CYCLE);
 
-        // Ponto de circuito aberto no chão (x = 256..284, y = 248..254)
-        al_draw_filled_rectangle(256.0f, 249.0f, 265.0f, 254.0f, al_map_rgb(180, 140, 50));
-        al_draw_filled_rectangle(275.0f, 249.0f, 284.0f, 254.0f, al_map_rgb(180, 140, 50));
-        al_draw_filled_rectangle(265.0f, 251.0f, 275.0f, 254.0f, al_map_rgb(30, 35, 45));
+            float alpha_choque = 0.0f;
+            if (ELETRICA_CHOQUE_PISCA_SUAVE) {
+                float onda = 0.5f + 0.5f * sinf((float)(t_choque * 2.0 * ALLEGRO_PI));
+                alpha_choque = ELETRICA_CHOQUE_PISCA_ALPHA_MIN +
+                               onda * (ELETRICA_CHOQUE_PISCA_ALPHA_MAX - ELETRICA_CHOQUE_PISCA_ALPHA_MIN);
+                if (!visivel_no_ciclo) {
+                    alpha_choque *= 0.35f;
+                }
+            } else {
+                alpha_choque = visivel_no_ciclo ? ELETRICA_CHOQUE_PISCA_ALPHA_MAX : ELETRICA_CHOQUE_PISCA_ALPHA_MIN;
+            }
 
-        if (!puzzle_eletrica_resolvido) {
-            bool faisca_circ = (((int)(al_get_time() * 10.0)) % 2) == 0;
-            if (faisca_circ) {
-                al_draw_line(265.0f, 250.0f, 270.0f, 246.0f, al_map_rgb(120, 230, 255), 1.0f);
-                al_draw_line(270.0f, 246.0f, 275.0f, 250.0f, al_map_rgb(255, 255, 160), 1.0f);
+            ALLEGRO_BITMAP *spr_choque = sprites->sprite_choque;
+            if (ELETRICA_CHOQUE_ALTERNAR_FRAMES && sprites->sprite_choque2 != NULL && (ciclo_choque % 2 == 1)) {
+                spr_choque = sprites->sprite_choque2;
             }
-            // Barreira / Porta Elétrica Fechada em x = 368..376
-            al_draw_filled_rectangle(368.0f, 170.0f, 376.0f, 254.0f, al_map_rgb(45, 55, 70));
-            al_draw_rectangle(368.0f, 170.0f, 376.0f, 254.0f, al_map_rgb(100, 210, 255), 1.0f);
-            for (float by = 178.0f; by < 250.0f; by += 12.0f) {
-                al_draw_line(369.0f, by, 375.0f, by + 6.0f, al_map_rgb(255, 210, 50), 1.0f);
+            if (spr_choque == NULL) {
+                spr_choque = sprites->sprite_choque2;
             }
-        } else {
-            // Circuito fechado e porta elétrica destrancada (recolhida no topo)
-            al_draw_filled_rectangle(264.0f, 250.0f, 276.0f, 253.0f, al_map_rgb(80, 255, 150));
-            al_draw_filled_rectangle(368.0f, 170.0f, 376.0f, 184.0f, al_map_rgb(40, 80, 55));
-            al_draw_rectangle(368.0f, 170.0f, 376.0f, 184.0f, al_map_rgb(80, 240, 120), 1.0f);
+
+            if (spr_choque != NULL) {
+                if (alpha_choque > 0.01f) {
+                    float sw = (float)al_get_bitmap_width(spr_choque);
+                    float sh = (float)al_get_bitmap_height(spr_choque);
+                    float dw = ELETRICA_CHOQUE_SPRITE_USAR_HITBOX
+                        ? (ELETRICA_CHOQUE_W * ELETRICA_CHOQUE_SPRITE_ESCALA * ELETRICA_CHOQUE_SPRITE_ESCALA_X)
+                        : (sw * ELETRICA_CHOQUE_SPRITE_ESCALA * ELETRICA_CHOQUE_SPRITE_ESCALA_X);
+                    float dh = ELETRICA_CHOQUE_H * ELETRICA_CHOQUE_SPRITE_ESCALA_Y;
+                    float dx = ELETRICA_CHOQUE_X - (dw * 0.5f) + ELETRICA_CHOQUE_SPRITE_OFFSET_X;
+                    float dy = ELETRICA_CHOQUE_BASE_Y - dh + ELETRICA_CHOQUE_SPRITE_OFFSET_Y;
+                    ALLEGRO_COLOR tint_choque = al_map_rgba_f(alpha_choque, alpha_choque, alpha_choque, alpha_choque);
+                    al_draw_tinted_scaled_bitmap(spr_choque, tint_choque, 0.0f, 0.0f, sw, sh, dx, dy, dw, dh, 0);
+                }
+            } else if (alpha_choque > 0.05f) {
+                // Fallback seguro caso o sprite de choque não esteja presente em disco
+                float chq_cx = ELETRICA_CHOQUE_X + ELETRICA_CHOQUE_SPRITE_OFFSET_X;
+                float y_base = ELETRICA_CHOQUE_BASE_Y + ELETRICA_CHOQUE_SPRITE_OFFSET_Y;
+                float y_topo = ELETRICA_CHOQUE_TOPO_Y + ELETRICA_CHOQUE_SPRITE_OFFSET_Y;
+                float y_m1 = y_base - (ELETRICA_CHOQUE_H * 0.33f);
+                float y_m2 = y_base - (ELETRICA_CHOQUE_H * 0.66f);
+                float zig = (ciclo_choque % 2 == 0) ? -3.0f : 3.0f;
+                ALLEGRO_COLOR cor_fb = (ciclo_choque % 2 == 0)
+                    ? al_map_rgba_f(0.35f * alpha_choque, 0.90f * alpha_choque, 1.0f * alpha_choque, alpha_choque)
+                    : al_map_rgba_f(1.0f * alpha_choque, 0.92f * alpha_choque, 0.25f * alpha_choque, alpha_choque);
+                al_draw_line(chq_cx, y_base, chq_cx + zig, y_m1, cor_fb, 1.5f);
+                al_draw_line(chq_cx + zig, y_m1, chq_cx - zig, y_m2, cor_fb, 1.5f);
+                al_draw_line(chq_cx - zig, y_m2, chq_cx, y_topo, cor_fb, 1.5f);
+            }
         }
     }
 
@@ -1278,7 +1617,7 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
         DadosElemento elem_anom = tabela_periodica[anomalia->numero_atomico];
         ALLEGRO_COLOR cor_elem = al_map_rgb(elem_anom.cor_r, elem_anom.cor_g, elem_anom.cor_b);
 
-        ALLEGRO_BITMAP *sprite_galio = (!anomalia->morto && anomalia->frame_animacao == 1)
+        ALLEGRO_BITMAP *sprite_galio = ((!anomalia->morto || anomalia->timer_eletrificado > 0.0f) && anomalia->frame_animacao == 1)
             ? anomalia->sprites_bre[anomalia->frame_atual]
             : anomalia->sprites_normal[anomalia->frame_atual];
         int flag_galio_flip = (anomalia->direcao_atual == DIR_ESQUERDA) ? ALLEGRO_FLIP_HORIZONTAL : 0;
@@ -1361,6 +1700,16 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
             desenhar_sprite_quente(sprite_galio, anomalia->x, anomalia->y, anomalia->w, anomalia->h,
                                    flag_galio_flip, anomalia->temperatura, anomalia->frame_atual, cor_elem);
             desenhar_olhos_inimigo(anomalia, cor_elem);
+        }
+
+        bool exibir_alerta_inimigo = !anomalia->morto &&
+                                     !anomalia->preso_topo_escada &&
+                                     (anomalia->timer_alerta > 0.0f || modo_contexto == CONTEXTO_SALA1_ZOOM_SCAN);
+        if (exibir_alerta_inimigo && fonte) {
+            float alerta_x = anomalia->x;
+            float alerta_y = (anomalia->y - (anomalia->h * 0.5f)) - 11.0f;
+            al_draw_text(fonte, al_map_rgb(20, 18, 8), alerta_x + 1.0f, alerta_y + 1.0f, ALLEGRO_ALIGN_CENTRE, "!");
+            al_draw_text(fonte, al_map_rgb(255, 230, 0), alerta_x, alerta_y, ALLEGRO_ALIGN_CENTRE, "!");
         }
     }
 
@@ -1621,29 +1970,6 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
                                          faxineiro->x + faxineiro->body_w / 2.0f, chao_y, al_map_rgba(100, 150, 255, alpha_fb));
             }
         }
-
-        if (!faxineiro->morreu && faxineiro->scanner_ativo) {
-            float body_top = (faxineiro->y + (faxineiro->h / 2.0f)) - faxineiro->body_h;
-            float olho_y = body_top + 7.0f;
-            if (tipo_frame_desenhar == FRAME_BRE) olho_y += 1.0f;
-
-            if (sprites->sprite_scanner != NULL) {
-                float sw = (float)al_get_bitmap_width(sprites->sprite_scanner);
-                float sh = (float)al_get_bitmap_height(sprites->sprite_scanner);
-                float offset_x = (faxineiro->direcao_atual == DIR_DIREITA) ? 2.0f : -2.0f;
-                al_draw_tinted_bitmap(sprites->sprite_scanner, tint_spawn, faxineiro->x + offset_x - (sw / 2.0f), olho_y - (sh / 2.0f), flag_espelhamento);
-            } else {
-                float olho_w = 6.0f;
-                float olho_h = 3.0f;
-                float offset_x = (faxineiro->direcao_atual == DIR_DIREITA) ? 1.0f : -7.0f;
-                al_draw_filled_rectangle(faxineiro->x + offset_x, olho_y - 1.0f,
-                                         faxineiro->x + offset_x + olho_w, olho_y - 1.0f + olho_h,
-                                         al_map_rgba(80, 255, 120, (unsigned char)(180.0f * a_spawn)));
-                al_draw_rectangle(faxineiro->x + offset_x, olho_y - 1.0f,
-                                  faxineiro->x + offset_x + olho_w, olho_y - 1.0f + olho_h,
-                                  al_map_rgba(150, 255, 180, (unsigned char)(220.0f * a_spawn)), 1.0f);
-            }
-        }
     }
 
     // Arma EQUIPADA: desenhada na mão do personagem (independentemente de possuir o Mop ou não)
@@ -1723,6 +2049,27 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
             al_draw_scaled_bitmap(sprites->sprite_prop1, 0, 0, pw, ph, 322.0, 161.0, novo_w, novo_h, 0);
         }
     }
+    if (sala_atual == ELETRICA_SALA_ID && ELETRICA_PROP2_NA_FRENTE) {
+        if (sprites->sprite_prop2) {
+            float pw = (float)al_get_bitmap_width(sprites->sprite_prop2);
+            float ph = (float)al_get_bitmap_height(sprites->sprite_prop2);
+            float novo_w = ELETRICA_PROP2_USAR_TAMANHO_FIXO ? (ELETRICA_PROP2_W * ELETRICA_PROP2_ESCALA) : (pw * ELETRICA_PROP2_ESCALA);
+            float novo_h = ELETRICA_PROP2_USAR_TAMANHO_FIXO ? (ELETRICA_PROP2_H * ELETRICA_PROP2_ESCALA) : (ph * ELETRICA_PROP2_ESCALA);
+            al_draw_scaled_bitmap(sprites->sprite_prop2, 0.0f, 0.0f, pw, ph, ELETRICA_PROP2_X, ELETRICA_PROP2_Y, novo_w, novo_h, 0);
+        } else if (ELETRICA_PROP2_MOSTRAR_FALLBACK) {
+            float dw = ELETRICA_PROP2_W * ELETRICA_PROP2_ESCALA;
+            float dh = ELETRICA_PROP2_H * ELETRICA_PROP2_ESCALA;
+            float px1 = ELETRICA_PROP2_X;
+            float py1 = ELETRICA_PROP2_Y;
+            float px2 = px1 + dw;
+            float py2 = py1 + dh;
+            al_draw_filled_rectangle(px1, py1 + 6.0f, px2, py2, al_map_rgb(42, 48, 58));
+            al_draw_rectangle(px1, py1 + 6.0f, px2, py2, al_map_rgb(95, 110, 130), 1.0f);
+            al_draw_filled_rectangle(px1 + 4.0f, py1 + 10.0f, px1 + 22.0f, py2 - 4.0f, al_map_rgb(30, 35, 44));
+            al_draw_filled_rectangle(px2 - 22.0f, py1 + 10.0f, px2 - 4.0f, py2 - 4.0f, al_map_rgb(30, 35, 44));
+            al_draw_line(px1 + 2.0f, py1 + 8.0f, px2 - 2.0f, py1 + 8.0f, al_map_rgb(220, 175, 45), 1.0f);
+        }
+    }
 
     for (int t = 0; t < max_textos; t++) {
         if (!textos[t].ativo) continue;
@@ -1786,6 +2133,23 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
             al_draw_textf(fonte, al_map_rgb(255, 110, 160), parede_x + 5.0f, 118.0f, ALLEGRO_ALIGN_LEFT,
                           "Parede %.0f%% (X=%.0f)", ESTUFA_PAREDE_INVISIVEL_PCT * 100.0f, parede_x);
         }
+        if (sala_atual == ELETRICA_SALA_ID) {
+            ALLEGRO_COLOR cor_dbg_chq = (ELETRICA_CHOQUE_SEMPRE_ATIVO || !puzzle_eletrica_resolvido)
+                ? al_map_rgb(255, 240, 60)
+                : al_map_rgb(80, 220, 120);
+            al_draw_rectangle(ELETRICA_CHOQUE_X1, ELETRICA_CHOQUE_TOPO_Y,
+                              ELETRICA_CHOQUE_X2, ELETRICA_CHOQUE_BASE_Y, cor_dbg_chq, 1.0f);
+            al_draw_text(fonte, cor_dbg_chq, ELETRICA_CHOQUE_X,
+                         ELETRICA_CHOQUE_TOPO_Y - 10.0f, ALLEGRO_ALIGN_CENTRE,
+                         (ELETRICA_CHOQUE_SEMPRE_ATIVO || !puzzle_eletrica_resolvido) ? "Choque Ativo" : "Choque OFF");
+            al_draw_rectangle(ELETRICA_PROP2_X, ELETRICA_PROP2_Y,
+                              ELETRICA_PROP2_X + (ELETRICA_PROP2_W * ELETRICA_PROP2_ESCALA),
+                              ELETRICA_PROP2_Y + (ELETRICA_PROP2_H * ELETRICA_PROP2_ESCALA),
+                              al_map_rgb(180, 140, 255), 1.0f);
+            al_draw_text(fonte, al_map_rgb(180, 140, 255),
+                         ELETRICA_PROP2_X + (ELETRICA_PROP2_W * ELETRICA_PROP2_ESCALA * 0.5f),
+                         ELETRICA_PROP2_Y - 10.0f, ALLEGRO_ALIGN_CENTRE, "prop2");
+        }
 
         for (int p = 0; p < total_portas; p++) {
             if (portas[p].sala_origem != sala_atual) continue;
@@ -1800,7 +2164,7 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
             if (porta.tipo == 2) {
                 const char *acao = (porta.y < ALTURA_MAPA / 2.0) ? "Subir" : "Descer";
                 al_draw_textf(fonte, al_map_rgb(255, 150, 255), porta.x + porta.w + 4, (porta.y < ALTURA_MAPA / 2.0) ? (porta.y + 4) : (porta.y - 10), ALLEGRO_ALIGN_LEFT, "%s [%d]", acao, porta.destino_sala);
-            } else if (sala_atual >= 26 && sala_atual <= 31) {
+            } else if (sala_atual >= 26 && sala_atual <= 30) {
                 al_draw_textf(fonte, al_map_rgb(255, 220, 100), tx, ty, align, "Voltar ao Hall [%d]", porta.destino_sala);
             } else {
                 al_draw_textf(fonte, al_map_rgb(255, 220, 100), tx, ty, align, "[%d]", porta.destino_sala);
@@ -1833,6 +2197,19 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
 
     // --- Visor / Scanner Químico (Canto Superior Direito) ---
     desenhar_visor_scanner(modo_scanner, tempo_scan, elemento_foco_id, elemento_descoberto, anomalia, fonte);
+
+    // --- Sistema de Contexto: Balão de Fala do Faxineiro e Prompts com Zoom Tutorial ---
+    if (modo_contexto == CONTEXTO_FALA_FAXINEIRO) {
+        desenhar_caixa_fala_faxineiro(sala_atual, texto_fala_faxineiro, faxineiro, anomalia,
+                                      cam_x, cam_y, view_w, view_h, fonte);
+    } else if (modo_contexto == CONTEXTO_SALA1_ZOOM_SCAN && anomalia && anomalia->ativo && modo_scanner != SCANNER_ESCANEANDO) {
+        desenhar_prompt_zoom_contextual("[T para scanear]", anomalia->x, (anomalia->y - (anomalia->h * 0.5f)) - 12.0f,
+                                        cam_x, cam_y, view_w, view_h, fonte);
+    } else if (modo_contexto == CONTEXTO_IMA_ZOOM && faxineiro) {
+        float player_top_w = (faxineiro->y + (faxineiro->h * 0.5f)) - faxineiro->body_h;
+        desenhar_prompt_zoom_contextual("[atrai elementos magnéticos]", faxineiro->x, player_top_w,
+                                        cam_x, cam_y, view_w, view_h, fonte);
+    }
 
     // --- Modal do Terminal de Emergência da Sala 9 ---
     if (terminal_sala9_aberto && sala_atual == 9 && fonte) {
@@ -1873,7 +2250,7 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
             al_draw_rectangle(px1 + 3.0f, py1 + 3.0f, px2 - 3.0f, py2 - 3.0f, al_map_rgba(45, 110, 145, 180), 1.0f);
 
             int andar_atual = obter_andar_hub(sala_atual);
-            for (int a = 1; a <= 6; a++) {
+            for (int a = 1; a <= 5; a++) {
                 float ry1 = py1 + 34.0f + ((float)(a - 1) * 23.0f);
                 float ry2 = ry1 + 17.0f;
                 bool eh_atual = (a == andar_atual);
