@@ -4,8 +4,8 @@
 #include "defs.h"
 #include "render.h"
 
-#define TOTAL_PLATAFORMAS 31
-#define TOTAL_PORTAS 48
+#define TOTAL_PLATAFORMAS 34
+#define TOTAL_PORTAS 50
 #define TOTAL_ESCADAS 11
 #define TOTAL_ELEVADORES 5
 #define MAX_TEXTOS_FLUTUANTES 8
@@ -59,6 +59,7 @@ typedef struct {
     Inimigo inimigo_lab_liquido;
     Inimigo inimigo_lab_gasoso;
     Inimigo inimigo_lab_solidos;
+    Inimigo inimigo_ala_medica;
     bool puzzle_eletrica_resolvido;
     bool terminal_sala9_aberto;
     bool mapa_estacao_aberto;

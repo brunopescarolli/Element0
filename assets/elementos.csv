@@ -1,5 +1,5 @@
 Numero_Atomico,Simbolo,Nome,Periodo,Grupo_Familia,Categoria,Estado_Fisico_20C,Magnetico,Radioativo,Ponto_Fusao_C,Ponto_Ebulicao_C,Pontos_de_Vida_Dureza,Estavel_Argonio_20C,Grupo_Gameplay,Reacao_Agua,Cor_R,Cor_G,Cor_B
-0,Nt,Neutrônio,0,Matéria Degenerada,Singularidade,Superfluido,Sim,Sim,0.0,999999.0,1000,Sim,Boss_Elemento_Zero,Moderacao Nuclear,155,55,225
+0,Nt,Neutrônio,0,Matéria Degenerada,Singularidade,Superfluido,Sim,Sim,999999.0,999999.0,1000,Não,Boss_Elemento_Zero,Indeterminado,155,55,225
 1,H,Hidrogênio,1,Não-Metais Reativos,Não-metal,Gasoso,Não,Não,-259.2,-252.9,10,Sim,Gas,Empurrao Gasoso,95,165,255
 2,He,Hélio,1,Gases Nobres,Não-metal,Gasoso,Não,Não,-272.2,-268.9,10,Sim,Gas,Empurrao Gasoso,255,215,110
 3,Li,Lítio,2,Metais Alcalinos,Metal,Sólido,Não,Não,180.5,1342.0,20,Sim,Reativo_Agua,Explosao,235,95,115
@@ -13,14 +13,14 @@ Numero_Atomico,Simbolo,Nome,Periodo,Grupo_Familia,Categoria,Estado_Fisico_20C,Ma
 11,Na,Sódio,3,Metais Alcalinos,Metal,Sólido,Não,Não,97.8,882.9,20,Sim,Reativo_Agua,Explosao,255,185,45
 12,Mg,Magnésio,3,Metais Alcalino-Terrosos,Metal,Sólido,Não,Não,650.0,1090.0,80,Sim,Reativo_Agua,Explosao,210,225,245
 13,Al,Alumínio,3,Metais Pós-Transição,Metal,Sólido,Não,Não,660.3,2519.0,60,Sim,Estrutural_Condutor,Resfriamento,195,208,225
-14,Si,Silício,3,Metaloides,Metaloide,Sólido,Não,Não,1414.0,3265.0,100,Sim,Terra_Rara_Semicondutor,Resfriamento,85,145,225
+14,Si,Silício,3,Metaloides,Metaloide,Sólido,Não,Não,1414.0,3265.0,100,Sim,Refratario_Blindado,Resfriamento,85,145,225
 15,P,Fósforo,3,Não-Metais Reativos,Não-metal,Sólido,Não,Não,44.2,280.5,80,Sim,Metal_Baixa_Fusao,Resfriamento,245,115,75
-16,S,Enxofre,3,Não-Metais Reativos,Não-metal,Sólido,Não,Não,115.2,444.6,80,Sim,Volatil_Sublimador,Resfriamento,250,225,65
+16,S,Enxofre,3,Não-Metais Reativos,Não-metal,Sólido,Não,Não,115.2,444.6,80,Sim,Metal_Baixa_Fusao,Resfriamento,250,225,65
 17,Cl,Cloro,3,Halogênios,Não-metal,Gasoso,Não,Não,-101.5,-34.0,10,Sim,Gas,Nuvem Acida,130,235,95
 18,Ar,Argônio,3,Gases Nobres,Não-metal,Gasoso,Não,Não,-189.3,-185.8,10,Sim,Gas,Empurrao Gasoso,175,95,245
 19,K,Potássio,4,Metais Alcalinos,Metal,Sólido,Não,Não,63.5,759.0,20,Sim,Reativo_Agua,Explosao,185,115,255
 20,Ca,Cálcio,4,Metais Alcalino-Terrosos,Metal,Sólido,Não,Não,842.0,1484.0,80,Sim,Reativo_Agua,Efervescencia H2,245,135,65
-21,Sc,Escândio,4,Metais de Transição,Metal,Sólido,Não,Não,1541.0,2836.0,80,Sim,Terra_Rara_Semicondutor,Resfriamento,215,225,210
+21,Sc,Escândio,4,Metais de Transição,Metal,Sólido,Não,Não,1541.0,2836.0,80,Sim,Refratario_Blindado,Resfriamento,215,225,210
 22,Ti,Titânio,4,Metais de Transição,Metal,Sólido,Não,Não,1670.0,3287.0,150,Sim,Estrutural_Condutor,Resfriamento,145,165,195
 23,V,Vanádio,4,Metais de Transição,Metal,Sólido,Não,Não,1910.0,3407.0,150,Sim,Refratario_Blindado,Resfriamento,95,135,215
 24,Cr,Cromo,4,Metais de Transição,Metal,Sólido,Não,Não,1907.0,2671.0,300,Sim,Refratario_Blindado,Resfriamento,195,210,225
@@ -31,14 +31,14 @@ Numero_Atomico,Simbolo,Nome,Periodo,Grupo_Familia,Categoria,Estado_Fisico_20C,Ma
 29,Cu,Cobre,4,Metais de Transição,Metal,Sólido,Não,Não,1084.6,2562.0,60,Sim,Estrutural_Condutor,Resfriamento,235,125,70
 30,Zn,Zinco,4,Metais de Transição,Metal,Sólido,Não,Não,419.5,907.0,60,Sim,Metal_Baixa_Fusao,Resfriamento,155,185,215
 31,Ga,Gálio,4,Metais Pós-Transição,Metal,Sólido,Não,Não,29.8,2400.0,80,Sim,Metal_Termossensivel_Fase1,Resfriamento,155,195,245
-32,Ge,Germânio,4,Metaloides,Metaloide,Sólido,Não,Não,938.3,2833.0,100,Sim,Terra_Rara_Semicondutor,Resfriamento,145,165,185
-33,As,Arsênio,4,Metaloides,Metaloide,Sólido,Não,Não,817.0,615.0,80,Sim,Volatil_Sublimador,Resfriamento,155,165,135
-34,Se,Selênio,4,Não-Metais Reativos,Não-metal,Sólido,Não,Não,221.0,685.0,80,Sim,Volatil_Sublimador,Resfriamento,215,95,75
+32,Ge,Germânio,4,Metaloides,Metaloide,Sólido,Não,Não,938.3,2833.0,100,Sim,Refratario_Blindado,Resfriamento,145,165,185
+33,As,Arsênio,4,Metaloides,Metaloide,Sólido,Não,Não,817.0,615.0,80,Sim,Estrutural_Condutor,Resfriamento,155,165,135
+34,Se,Selênio,4,Não-Metais Reativos,Não-metal,Sólido,Não,Não,221.0,685.0,80,Sim,Metal_Baixa_Fusao,Resfriamento,215,95,75
 35,Br,Bromo,4,Halogênios,Não-metal,Líquido,Não,Não,-7.2,58.8,80,Sim,Liquido,Nuvem Acida,185,65,45
 36,Kr,Criptônio,4,Gases Nobres,Não-metal,Gasoso,Não,Não,-157.4,-153.4,10,Sim,Gas,Empurrao Gasoso,120,245,185
 37,Rb,Rubídio,5,Metais Alcalinos,Metal,Sólido,Não,Não,39.3,688.0,20,Sim,Metal_Termossensivel_Fase1,Explosao,215,75,125
 38,Sr,Estrôncio,5,Metais Alcalino-Terrosos,Metal,Sólido,Não,Não,777.0,1377.0,80,Sim,Reativo_Agua,Efervescencia H2,235,50,95
-39,Y,Ítrio,5,Metais de Transição,Metal,Sólido,Não,Não,1522.0,3345.0,80,Sim,Terra_Rara_Semicondutor,Resfriamento,140,210,225
+39,Y,Ítrio,5,Metais de Transição,Metal,Sólido,Não,Não,1522.0,3345.0,80,Sim,Refratario_Blindado,Resfriamento,140,210,225
 40,Zr,Zircônio,5,Metais de Transição,Metal,Sólido,Não,Não,1854.0,4409.0,80,Sim,Refratario_Blindado,Resfriamento,155,185,215
 41,Nb,Nióbio,5,Metais de Transição,Metal,Sólido,Não,Não,2477.0,4744.0,80,Sim,Refratario_Blindado,Resfriamento,135,115,195
 42,Mo,Molibdênio,5,Metais de Transição,Metal,Sólido,Não,Não,2622.0,4639.0,80,Sim,Refratario_Blindado,Resfriamento,120,145,175
@@ -50,27 +50,27 @@ Numero_Atomico,Simbolo,Nome,Periodo,Grupo_Familia,Categoria,Estado_Fisico_20C,Ma
 48,Cd,Cádmio,5,Metais de Transição,Metal,Sólido,Não,Não,321.1,767.0,80,Sim,Metal_Baixa_Fusao,Resfriamento,225,195,85
 49,In,Índio,5,Metais Pós-Transição,Metal,Sólido,Não,Não,156.6,2072.0,80,Sim,Metal_Baixa_Fusao,Resfriamento,115,135,225
 50,Sn,Estanho,5,Metais Pós-Transição,Metal,Sólido,Não,Não,231.9,2602.0,60,Sim,Metal_Baixa_Fusao,Resfriamento,210,218,225
-51,Sb,Antimônio,5,Metaloides,Metaloide,Sólido,Não,Não,630.6,1587.0,80,Sim,Volatil_Sublimador,Resfriamento,145,175,205
-52,Te,Telúrio,5,Metaloides,Metaloide,Sólido,Não,Não,449.5,988.0,80,Sim,Volatil_Sublimador,Resfriamento,125,205,195
-53,I,Iodo,5,Halogênios,Não-metal,Sólido,Não,Não,113.7,184.4,80,Sim,Volatil_Sublimador,Nuvem Acida,135,65,215
+51,Sb,Antimônio,5,Metaloides,Metaloide,Sólido,Não,Não,630.6,1587.0,80,Sim,Metal_Baixa_Fusao,Resfriamento,145,175,205
+52,Te,Telúrio,5,Metaloides,Metaloide,Sólido,Não,Não,449.5,988.0,80,Sim,Metal_Baixa_Fusao,Resfriamento,125,205,195
+53,I,Iodo,5,Halogênios,Não-metal,Sólido,Não,Não,113.7,184.4,80,Sim,Metal_Baixa_Fusao,Nuvem Acida,135,65,215
 54,Xe,Xenônio,5,Gases Nobres,Não-metal,Gasoso,Não,Não,-111.8,-108.1,10,Sim,Gas,Empurrao Gasoso,85,130,255
 55,Cs,Césio,6,Metais Alcalinos,Metal,Sólido,Não,Não,28.5,671.0,20,Sim,Metal_Termossensivel_Fase1,Explosao,245,175,55
 56,Ba,Bário,6,Metais Alcalino-Terrosos,Metal,Sólido,Não,Não,727.0,1845.0,80,Sim,Reativo_Agua,Efervescencia H2,115,225,125
 57,La,Lantânio,6,Lantanídeos,Metal,Sólido,Não,Não,920.0,3464.0,80,Sim,Reativo_Agua,Efervescencia H2,95,185,235
 58,Ce,Cério,6,Lantanídeos,Metal,Sólido,Não,Não,799.0,3443.0,80,Sim,Reativo_Agua,Efervescencia H2,240,210,125
-59,Pr,Praseodímio,6,Lantanídeos,Metal,Sólido,Não,Não,931.0,3520.0,80,Sim,Terra_Rara_Semicondutor,Resfriamento,165,225,135
-60,Nd,Neodímio,6,Lantanídeos,Metal,Sólido,Não,Não,1024.0,3074.0,80,Sim,Terra_Rara_Semicondutor,Resfriamento,165,125,215
+59,Pr,Praseodímio,6,Lantanídeos,Metal,Sólido,Não,Não,931.0,3520.0,80,Sim,Refratario_Blindado,Resfriamento,165,225,135
+60,Nd,Neodímio,6,Lantanídeos,Metal,Sólido,Não,Não,1024.0,3074.0,80,Sim,Refratario_Blindado,Resfriamento,165,125,215
 61,Pm,Promécio,6,Lantanídeos,Metal,Sólido,Não,Sim,1042.0,3000.0,80,Sim,Radioativo_Fissil,Resfriamento,125,235,145
-62,Sm,Samário,6,Lantanídeos,Metal,Sólido,Não,Não,1072.0,1794.0,80,Sim,Terra_Rara_Semicondutor,Resfriamento,245,205,135
+62,Sm,Samário,6,Lantanídeos,Metal,Sólido,Não,Não,1072.0,1794.0,80,Sim,Refratario_Blindado,Resfriamento,245,205,135
 63,Eu,Európio,6,Lantanídeos,Metal,Sólido,Não,Não,822.0,1529.0,80,Sim,Reativo_Agua,Efervescencia H2,225,125,215
 64,Gd,Gadolínio,6,Lantanídeos,Metal,Sólido,Sim,Não,1313.0,3273.0,80,Sim,Magnetico,Resfriamento,135,215,225
-65,Tb,Térbio,6,Lantanídeos,Metal,Sólido,Não,Não,1356.0,3230.0,80,Sim,Terra_Rara_Semicondutor,Resfriamento,115,225,155
-66,Dy,Disprósio,6,Lantanídeos,Metal,Sólido,Não,Não,1412.0,2567.0,80,Sim,Terra_Rara_Semicondutor,Resfriamento,235,175,95
-67,Ho,Hólmio,6,Lantanídeos,Metal,Sólido,Não,Não,1472.0,2700.0,80,Sim,Terra_Rara_Semicondutor,Resfriamento,235,135,165
-68,Er,Érbio,6,Lantanídeos,Metal,Sólido,Não,Não,1529.0,2868.0,80,Sim,Terra_Rara_Semicondutor,Resfriamento,225,115,185
-69,Tm,Túlio,6,Lantanídeos,Metal,Sólido,Não,Não,1545.0,1950.0,80,Sim,Terra_Rara_Semicondutor,Resfriamento,115,195,175
-70,Yb,Itérbio,6,Lantanídeos,Metal,Sólido,Não,Não,824.0,1196.0,80,Sim,Terra_Rara_Semicondutor,Resfriamento,185,215,115
-71,Lu,Lutécio,6,Metais de Transição,Metal,Sólido,Não,Não,1663.0,3402.0,80,Sim,Terra_Rara_Semicondutor,Resfriamento,125,155,235
+65,Tb,Térbio,6,Lantanídeos,Metal,Sólido,Não,Não,1356.0,3230.0,80,Sim,Refratario_Blindado,Resfriamento,115,225,155
+66,Dy,Disprósio,6,Lantanídeos,Metal,Sólido,Não,Não,1412.0,2567.0,80,Sim,Refratario_Blindado,Resfriamento,235,175,95
+67,Ho,Hólmio,6,Lantanídeos,Metal,Sólido,Não,Não,1472.0,2700.0,80,Sim,Refratario_Blindado,Resfriamento,235,135,165
+68,Er,Érbio,6,Lantanídeos,Metal,Sólido,Não,Não,1529.0,2868.0,80,Sim,Refratario_Blindado,Resfriamento,225,115,185
+69,Tm,Túlio,6,Lantanídeos,Metal,Sólido,Não,Não,1545.0,1950.0,80,Sim,Refratario_Blindado,Resfriamento,115,195,175
+70,Yb,Itérbio,6,Lantanídeos,Metal,Sólido,Não,Não,824.0,1196.0,80,Sim,Refratario_Blindado,Resfriamento,185,215,115
+71,Lu,Lutécio,6,Metais de Transição,Metal,Sólido,Não,Não,1663.0,3402.0,80,Sim,Refratario_Blindado,Resfriamento,125,155,235
 72,Hf,Háfnio,6,Metais de Transição,Metal,Sólido,Não,Não,2233.0,4603.0,80,Sim,Refratario_Blindado,Resfriamento,110,165,195
 73,Ta,Tântalo,6,Metais de Transição,Metal,Sólido,Não,Não,3017.0,5458.0,80,Sim,Refratario_Blindado,Resfriamento,105,125,165
 74,W,Tungstênio,6,Metais de Transição,Metal,Sólido,Não,Não,3422.0,5555.0,300,Sim,Refratario_Blindado,Resfriamento,145,152,168

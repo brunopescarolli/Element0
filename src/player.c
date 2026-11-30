@@ -143,7 +143,7 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
             if (faxineiro->x + faxineiro->w / 2.0f > pl.x &&
                 faxineiro->x - faxineiro->w / 2.0f < pl.x + pl.w &&
                 fabsf(pe_atual_plat - pl.y) <= 4.0f) {
-                faxineiro->timer_atravessar_plat = ELETRICA_PLAT_DESCER_GRACE_FRAMES;
+                faxineiro->timer_atravessar_plat = 3;
                 faxineiro->y = pl.y - (faxineiro->h / 2.0f) + ELETRICA_PLAT_DESCER_IMPULSO_Y;
                 if (faxineiro->vel_y < ELETRICA_PLAT_DESCER_VEL_Y_INICIAL) {
                     faxineiro->vel_y = ELETRICA_PLAT_DESCER_VEL_Y_INICIAL;
@@ -200,7 +200,8 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
 
     // Proximidade e animação das portas
     for (int i = 0; i < total_portas; i++) {
-        if (portas[i].sala_origem != *sala_atual || portas[i].tipo == 2) continue;
+        if (portas[i].sala_origem != *sala_atual ||
+            portas[i].tipo == 2 || portas[i].tipo == PORTA_TIPO_INVISIVEL_DEBUG) continue;
 
         bool prox_x = (faxineiro->x + faxineiro->w / 2 > portas[i].x - 15) &&
                       (faxineiro->x - faxineiro->w / 2 < portas[i].x + portas[i].w + 15);
@@ -222,12 +223,21 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
     if (input->acao_entrar && !faxineiro->escalando && indice_escada_vertical == -1) {
         for (int i = 0; i < total_portas; i++) {
             Porta p = portas[i];
-            if (p.sala_origem != *sala_atual || p.tipo == 2) continue;
+            if (p.sala_origem != *sala_atual ||
+                p.tipo == 2 || p.tipo == PORTA_TIPO_INVISIVEL_DEBUG) continue;
 
             float chao_porta = p.y + p.h;
             float pe_jogador = faxineiro->y + faxineiro->h / 2.0;
 
             if (faxineiro->x > p.x && faxineiro->x < p.x + p.w && fabs(pe_jogador - chao_porta) <= 5.0) {
+                if (*sala_atual == LAB_SOLIDOS_SALA_ID && anomalia && anomalia->boss_porta_bloqueada) {
+                    instanciar_texto_flutuante(textos, max_textos, faxineiro->x,
+                                               (faxineiro->y + (faxineiro->h * 0.5f)) - faxineiro->body_h - 10.0f,
+                                               FALA_BOSS_ZERO_SAIDA_BLOQUEADA, al_map_rgb(255, 90, 70));
+                    input->acao_entrar = false;
+                    break;
+                }
+
                 *estado_fade = 1;
                 *proxima_sala = p.destino_sala;
 
@@ -980,7 +990,7 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
         }
     }
 
-    // Aura de Radiação à distância (raio 85.0f px) para inimigos radioativos móveis (a cápsula de decaimento irradia apenas no contato direto)
+    // Aura de Radiação à distância para inimigos radioativos móveis (a cápsula de decaimento irradia apenas no contato direto)
     if (*sala_atual == anomalia->sala_origem && anomalia->ativo &&
         !inimigo_preso_laboratorio(anomalia) &&
         anomalia->tipo_grupo_gameplay != GRUPO_GP_INSTAVEL_DECAIMENTO &&
@@ -993,8 +1003,15 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
         float dx_rad = p_centro_x - anomalia->x;
         float dy_rad = p_centro_y - anomalia->y;
         float dist_rad = sqrtf(dx_rad * dx_rad + dy_rad * dy_rad);
-        if (dist_rad <= 85.0f) {
-            faxineiro->barra_radio += (1.0f / (float)FPS);
+        float raio_rad = (anomalia->tipo_grupo_gameplay == GRUPO_GP_BOSS_ZERO)
+            ? BOSS_ZERO_RAIO_RADIACAO : RAIO_AURA_RADIACAO;
+        if (dist_rad <= raio_rad) {
+            float fator_rad_boss = (anomalia->tipo_grupo_gameplay == GRUPO_GP_BOSS_ZERO &&
+                                    anomalia->boss_fragmentos_ativos == 0) ? 3.0f : 1.0f;
+            if (anomalia->tipo_grupo_gameplay == GRUPO_GP_BOSS_ZERO && anomalia->boss_fase == 2) {
+                fator_rad_boss *= BOSS_ZERO_FASE2_RAD_FATOR;
+            }
+            faxineiro->barra_radio += (fator_rad_boss / (float)FPS);
             if (faxineiro->barra_radio > 100.0f) faxineiro->barra_radio = 100.0f;
             float teto_vida = 100.0f - faxineiro->barra_radio;
             if (teto_vida < 0.0f) teto_vida = 0.0f;

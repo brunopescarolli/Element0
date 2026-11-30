@@ -30,22 +30,34 @@
 #define TOTAL_BATERIAS_MAPA 3
 #define TOTAL_KITS_MEDICOS_MAPA 5
 #define ALA_MEDICA_SALA_ID 20
+#define ALA_MEDICA_MEDKIT_X 220.0f
+#define ALA_MEDICA_MEDKIT_Y 242.0f
+#define ALA_MEDICA_MEDKIT_W 12.0f
+#define ALA_MEDICA_MEDKIT_H 12.0f
+#define ALA_MEDICA_ANTIRAD_X 320.0f
+#define ALA_MEDICA_ANTIRAD_Y 242.0f
+#define ALA_MEDICA_ANTIRAD_W 12.0f
+#define ALA_MEDICA_ANTIRAD_H 12.0f
 
 #define GRAVIDADE 0.3
 #define FORCA_PULO -5.2
 
 #define MAX_SALAS 32
 
-// Sala 10 (Estufa): Parede invisível em 40% da largura da sala (da esquerda para a direita) e posições dos 2 refis perto da porta
+#define LIMPEZA_SALA_ID 0
+
+// Sala 10 (Estufa): Parede invisível em 40% da largura da sala (da esquerda para a direita) e posição do refil perto da porta
+#define ESTUFA_SALA_ID 10
 #define ESTUFA_PAREDE_INVISIVEL_PCT 0.44f
 #define ESTUFA_PAREDE_INVISIVEL_X   ((float)LARGURA_MAPA * ESTUFA_PAREDE_INVISIVEL_PCT)
-#define ESTUFA_REFIL_1_X            345.0f
-#define ESTUFA_REFIL_2_X            375.0f
+#define ESTUFA_REFIL_1_X            395.0f
+#define ESTUFA_REFIL_2_X            425.0f
 #define ESTUFA_REFIL_Y              242.0f
 
 #define LAB_SOLIDOS_SALA_ID         7
 #define LAB_LIQUIDO_SALA_ID         13
 #define LAB_GASOSO_SALA_ID          16
+#define HALL_2_SALA_ID              12
 #define EVACUACAO_SALA_ID           18
 #define LAB_LIQUIDO_CAIXA_X1        85.0f
 #define LAB_LIQUIDO_CAIXA_Y1        40.0f
@@ -65,6 +77,119 @@
 #define LAB_LIQUIDO_SPAWN_Y         (LAB_LIQUIDO_CAIXA_Y2 - LAB_LIQUIDO_BASE_MARGEM - (LAB_INIMIGO_LAB_ALTURA * 0.5f))
 #define LAB_INIMIGO_ALPHA           128
 #define LAB_OLHOS_ALPHA             204
+
+#define LAB_SOLIDOS_PLAT1_X         0.0f
+#define LAB_SOLIDOS_PLAT1_Y         215.0f
+#define LAB_SOLIDOS_PLAT1_W         193.0f
+#define LAB_SOLIDOS_PLAT1_H         8.0f
+#define LAB_SOLIDOS_PLAT2_X         240.0f
+#define LAB_SOLIDOS_PLAT2_Y         180.0f
+#define LAB_SOLIDOS_PLAT2_W         193.0f
+#define LAB_SOLIDOS_PLAT2_H         8.0f
+#define LAB_SOLIDOS_PLAT3_X         130.0f
+#define LAB_SOLIDOS_PLAT3_Y         145.0f
+#define LAB_SOLIDOS_PLAT3_W         193.0f
+#define LAB_SOLIDOS_PLAT3_H         8.0f
+
+#define ALA_MEDICA_BG_CAMINHO_1     "assets/sprites/background/alamedica.jpg"
+#define ALA_MEDICA_BG_CAMINHO_2     "assets/sprites/alamedica.jpg"
+
+#define BOSS_ZERO_SPRITE_CAMINHO     "assets/sprites/boss.png"
+#define BOSS_ZERO_SPRITE_BRE_CAMINHO "assets/sprites/boss_bre.png"
+#define BOSS_ZERO_FLASH_SEG         0.25f
+#define BOSS_ZERO_ENTRADA_ESPERA_SEG 2.0f
+#define BOSS_ZERO_ALERTA_SEG        0.7f
+#define BOSS_ZERO_ARREMESSO_PORTA_VEL 6.4f
+
+#define BOSS_ZERO_FRAGMENTOS        4
+#define BOSS_ZERO_ORBITA_RAIO       44.0f
+#define BOSS_ZERO_FRAGMENTO_TAM     13.0f
+#define BOSS_ZERO_CHAO_Y            254.0f
+#define BOSS_ZERO_ALTURA_SOBRE_CHAO 15.0f
+#define BOSS_ZERO_RAIO_ESFERA       15.0f
+#define BOSS_ZERO_Y_BASE            (BOSS_ZERO_CHAO_Y - BOSS_ZERO_ALTURA_SOBRE_CHAO - BOSS_ZERO_RAIO_ESFERA)
+#define BOSS_ZERO_NIVEL_PLAT1_Y     (LAB_SOLIDOS_PLAT1_Y - BOSS_ZERO_ALTURA_SOBRE_CHAO - BOSS_ZERO_RAIO_ESFERA)
+#define BOSS_ZERO_NIVEL_PLAT2_Y     (LAB_SOLIDOS_PLAT2_Y - BOSS_ZERO_ALTURA_SOBRE_CHAO - BOSS_ZERO_RAIO_ESFERA)
+#define BOSS_ZERO_NIVEL_PLAT3_Y     (LAB_SOLIDOS_PLAT3_Y - BOSS_ZERO_ALTURA_SOBRE_CHAO - BOSS_ZERO_RAIO_ESFERA)
+#define BOSS_ZERO_FLUTUACAO         2.0f
+#define BOSS_ZERO_DANO_POR_GOTA     200.0f
+#define BOSS_ZERO_DANO_FASE1_FRACAO 0.20f
+#define BOSS_ZERO_DANO_FASE2_FRACAO 0.10f
+#define BOSS_ZERO_DANO_METAL        10.0f
+#define BOSS_ZERO_DANO_INVESTIDA    30.0f
+#define BOSS_ZERO_METAL_COOLDOWN    30
+#define BOSS_ZERO_LANCAMENTO_INTERVALO 3.5f
+#define BOSS_ZERO_LANCAMENTO_VEL    3.2f
+#define BOSS_ZERO_QUICANDO_VEL      6.6f
+#define BOSS_ZERO_TELEGUIADO_VEL    2.0f
+#define BOSS_ZERO_VOLTA_VEL         2.4f
+#define BOSS_ZERO_INVESTIDA_VEL     8.5f
+#define BOSS_ZERO_INVESTIDA_FASE2_VEL 12.0f
+#define BOSS_ZERO_GRAVIDADE_METAL   0.28f
+#define BOSS_ZERO_TETO_Y            14.0f
+#define BOSS_ZERO_PORTA_X           448.0f
+#define BOSS_ZERO_PORTA_Y           206.0f
+#define RAIO_AURA_RADIACAO          85.0f
+#define BOSS_ZERO_ELEMENTO_ID       0
+#define BOSS_ZERO_RAIO_RADIACAO     RAIO_AURA_RADIACAO
+#define BOSS_ZERO_MARGEM_RADIACAO   1.0f
+#define BOSS_ZERO_DISTANCIA_TOLERANCIA 6.0f
+#define BOSS_ZERO_DISTANCIA_MINIMA  RAIO_AURA_RADIACAO
+#define BOSS_ZERO_RECUO_FATOR       1.0f
+#define BOSS_ZERO_PERSEGUICAO_FATOR 0.8f
+#define BOSS_ZERO_INTERVALO_ATAQUE  3.0f
+#define BOSS_ZERO_TRAVESSIA_SEG     1.0f
+#define BOSS_ZERO_GIRO_SEG          2.0f
+#define BOSS_ZERO_CANALIZACAO_SEG   1.0f
+#define BOSS_ZERO_ATORDOADO_SEG     1.0f
+#define BOSS_ZERO_TELEGUIADO_MAX_SEG 8.0f
+#define BOSS_ZERO_QUICANDO_MAX_SEG  8.0f
+#define BOSS_ZERO_INVESTIDA_MAX_SEG 1.2f
+#define BOSS_ZERO_ZIGZAG_AMPLITUDE  58.0f
+#define BOSS_ZERO_FASE2_HP_FRACAO   0.40f
+#define BOSS_ZERO_FASE2_TEMP_INICIAL 20.0f
+#define BOSS_ZERO_FASE2_TEMP        999.0f
+#define BOSS_ZERO_FASE2_RAMPA_SEG   3.0f
+#define BOSS_ZERO_FASE2_RAD_FATOR   2.0f
+#define BOSS_ZERO_AURA_SPRITE_FATOR 1.55f
+#define BOSS_ZERO_AURA_ALFA         0.30f
+#define BOSS_ZERO_FASE2_VEL         1.0f
+#define BOSS_ZERO_COLAPSO_SEG       1.0f
+#define BOSS_ZERO_AVISO_SEG         4.0f
+#define BOSS_ZERO_TRAILHA_INTERVALO 0.12f
+#define BOSS_ZERO_TRAILHA_FASE2_INTERVALO 0.06f
+#define BOSS_ZERO_NUVEM_VIDA        180.0f
+
+enum EstadoFragmentoBossZero {
+    BOSS_FRAG_ORBITANDO = 0,
+    BOSS_FRAG_INDO = 1,
+    BOSS_FRAG_VOLTANDO = 2,
+    BOSS_FRAG_PORTA = 3,
+    BOSS_FRAG_QUICANDO = 4,
+    BOSS_FRAG_TELEGUIADO = 5,
+    BOSS_FRAG_GIRO = 6,
+    BOSS_FRAG_CAINDO = 7,
+    BOSS_FRAG_NO_CHAO = 8,
+    BOSS_FRAG_ARREMESSO_PORTA = 9
+};
+
+enum EstadoEntradaBossZero {
+    BOSS_ENTRADA_PENDENTE = 0,
+    BOSS_ENTRADA_OBSERVANDO = 1,
+    BOSS_ENTRADA_ALERTA = 2,
+    BOSS_ENTRADA_ARREMESSANDO = 3,
+    BOSS_ENTRADA_CONCLUIDA = 4
+};
+
+enum AtaqueBossZero {
+    BOSS_ATAQUE_NENHUM = 0,
+    BOSS_ATAQUE_GIRO = 1,
+    BOSS_ATAQUE_INVESTIDA = 2,
+    BOSS_ATAQUE_QUICANDO = 3,
+    BOSS_ATAQUE_TELEGUIADO = 4,
+    BOSS_ATAQUE_ALINHAMENTO = 5,
+    BOSS_ATAQUE_INVESTIDA_RAPIDA = 6
+};
 
 // ============================================================================
 // CONFIGURAÇÕES DA SALA 11 (FASE DA ELÉTRICA) - AJUSTE MANUAL RÁPIDO
@@ -639,6 +764,9 @@ typedef struct {
     int direcao;
 } Escada;
 
+#define PORTA_TIPO_INVISIVEL_DEBUG 3
+#define PORTA_TIPO_DEBUG_ATIVA     4
+
 typedef struct {
     float x, y;
     float w, h;
@@ -811,6 +939,47 @@ typedef struct {
     bool sendo_atraido_ima;
     float vel_x_arremesso;
     bool preso_topo_escada;
+
+    bool boss_fragmento_ativo[BOSS_ZERO_FRAGMENTOS];
+    int boss_fragmento_estado[BOSS_ZERO_FRAGMENTOS];
+    float boss_fragmento_angulo[BOSS_ZERO_FRAGMENTOS];
+    float boss_fragmento_x[BOSS_ZERO_FRAGMENTOS];
+    float boss_fragmento_y[BOSS_ZERO_FRAGMENTOS];
+    float boss_fragmento_vx[BOSS_ZERO_FRAGMENTOS];
+    float boss_fragmento_vy[BOSS_ZERO_FRAGMENTOS];
+    float boss_fragmento_tempo[BOSS_ZERO_FRAGMENTOS];
+    int boss_fragmentos_ativos;
+    float boss_timer_lancamento;
+    float boss_timer_trilha;
+    bool boss_colapsando;
+    float boss_colapso_timer;
+    float boss_vitoria_timer;
+    float boss_travessia_timer;
+    float boss_flash_timer;
+
+    int boss_fase;
+    float boss_fase2_tempo;
+    int boss_ataque_atual;
+    int boss_ataque_seguinte;
+    float boss_ataque_timer;
+    float boss_intervalo_timer;
+    float boss_investida_dx;
+    float boss_investida_dy;
+    float boss_investida_timer;
+    int boss_fragmento_ataque;
+    bool boss_porta_bloqueada;
+    bool boss_entrada_feita;
+    int boss_entrada_estado;
+    float boss_entrada_timer;
+    int boss_fragmento_porta;
+    bool boss_exposto;
+    bool boss_canalizando;
+    bool boss_atordoado;
+    float boss_atordoado_timer;
+    float boss_zigzag_timer;
+    float boss_zigzag_direcao;
+    float boss_flutuacao_fase;
+    bool boss_alternar_ataque_fase2;
 } Inimigo;
 
 static inline bool inimigo_preso_laboratorio(const Inimigo *inimigo) {

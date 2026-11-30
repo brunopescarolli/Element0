@@ -8,22 +8,32 @@ bool check_aabb_center(float cx1, float cy1, float w1, float h1, float cx2, floa
 
 void resolve_platform_collisions(float x, float *y, float w, float h, float *vel_y, bool *no_chao,
                                  int sala, Plataforma *plataformas, int total_plat, bool descer_atravessavel) {
+    float pe_atual = *y + (h * 0.5f);
+    float pe_anterior = pe_atual - *vel_y;
+
     for (int p = 0; p < total_plat; p++) {
         if (plataformas[p].sala != sala) continue;
         Plataforma plat = plataformas[p];
 
-        if (descer_atravessavel && plat.atravessavel) continue;
+        bool colide_x = (x + (w * 0.5f) > plat.x) && (x - (w * 0.5f) < plat.x + plat.w);
+        if (!colide_x) continue;
 
-        bool colide_x = (x + w / 2.0 > plat.x) && (x - w / 2.0 < plat.x + plat.w);
-        bool colide_y = (*y + h / 2.0 > plat.y) && (*y - h / 2.0 < plat.y + plat.h);
+        bool estava_nesta_plataforma = (*vel_y >= 0.0f) &&
+                                       (fabsf(pe_anterior - plat.y) <= 1.5f);
 
-        if (colide_x && colide_y) {
-            float pe_anterior = (*y - *vel_y) + h / 2.0;
-            if (*vel_y >= 0 && pe_anterior <= plat.y + 0.1) {
-                *y = plat.y - h / 2.0;
-                *vel_y = 0;
-                *no_chao = true;
-            }
+        if (descer_atravessavel && plat.atravessavel && estava_nesta_plataforma) {
+            continue;
+        }
+
+        bool cruzou_topo = (*vel_y >= 0.0f) &&
+                       (pe_anterior <= plat.y + 0.5f) &&
+                       (pe_atual >= plat.y);
+
+        if (cruzou_topo) {
+            *y = plat.y - (h * 0.5f);
+            *vel_y = 0.0f;
+            *no_chao = true;
+            pe_atual = *y + (h * 0.5f);
         }
     }
 }

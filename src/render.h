@@ -42,12 +42,16 @@ typedef struct {
     ALLEGRO_BITMAP *sprite_tablet;
     ALLEGRO_BITMAP *sprite_gasoso_normal;
     ALLEGRO_BITMAP *sprite_gasoso_bre;
+    ALLEGRO_BITMAP *sprite_boss;
+    ALLEGRO_BITMAP *sprite_boss_bre;
+    ALLEGRO_BITMAP *sprite_metal;
     ALLEGRO_BITMAP *bg_estacao;
     ALLEGRO_BITMAP *bg_estacao2;
 } GameSprites;
 
 void render_definir_sprite_capsula_nuclear(ALLEGRO_BITMAP *sprite);
 
+bool scanner_id_valido(int id);
 bool scanner_posicao_dentro_painel(float mouse_x, float mouse_y);
 bool scanner_clique_botao_voltar(float mouse_x, float mouse_y);
 bool scanner_clique_botao_fechar(float mouse_x, float mouse_y);

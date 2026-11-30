@@ -367,6 +367,1134 @@ static void instanciar_nuvem_persistente(Particula *particulas, int max_particul
     }
 }
 
+void configurar_boss_elemento_zero(Inimigo *anomalia) {
+    if (!anomalia) return;
+
+    anomalia->boss_fragmentos_ativos = BOSS_ZERO_FRAGMENTOS;
+    for (int i = 0; i < BOSS_ZERO_FRAGMENTOS; i++) {
+        anomalia->boss_fragmento_ativo[i] = true;
+        anomalia->boss_fragmento_estado[i] = BOSS_FRAG_ORBITANDO;
+        anomalia->boss_fragmento_angulo[i] =
+            ((float)i * 2.0f * ALLEGRO_PI / (float)BOSS_ZERO_FRAGMENTOS) - (ALLEGRO_PI * 0.5f);
+        anomalia->boss_fragmento_x[i] = anomalia->x + cosf(anomalia->boss_fragmento_angulo[i]) * BOSS_ZERO_ORBITA_RAIO;
+        anomalia->boss_fragmento_y[i] = anomalia->y + sinf(anomalia->boss_fragmento_angulo[i]) * BOSS_ZERO_ORBITA_RAIO * 0.30f;
+        anomalia->boss_fragmento_vx[i] = 0.0f;
+        anomalia->boss_fragmento_vy[i] = 0.0f;
+        anomalia->boss_fragmento_tempo[i] = 0.0f;
+    }
+
+    anomalia->boss_timer_lancamento = BOSS_ZERO_LANCAMENTO_INTERVALO;
+    anomalia->boss_timer_trilha = 0.0f;
+    anomalia->boss_colapsando = false;
+    anomalia->boss_colapso_timer = 0.0f;
+    anomalia->boss_vitoria_timer = 0.0f;
+    anomalia->boss_travessia_timer = 0.0f;
+    anomalia->boss_flash_timer = 0.0f;
+
+    anomalia->boss_fase = 1;
+    anomalia->boss_fase2_tempo = 0.0f;
+    anomalia->boss_ataque_atual = BOSS_ATAQUE_NENHUM;
+    anomalia->boss_ataque_seguinte = BOSS_ATAQUE_GIRO;
+    anomalia->boss_ataque_timer = 0.0f;
+    anomalia->boss_intervalo_timer = BOSS_ZERO_INTERVALO_ATAQUE;
+    anomalia->boss_investida_dx = 1.0f;
+    anomalia->boss_investida_dy = 0.0f;
+    anomalia->boss_investida_timer = 0.0f;
+    anomalia->boss_fragmento_ataque = -1;
+    anomalia->boss_porta_bloqueada = false;
+    anomalia->boss_entrada_feita = false;
+    anomalia->boss_entrada_estado = BOSS_ENTRADA_PENDENTE;
+    anomalia->boss_entrada_timer = 0.0f;
+    anomalia->boss_fragmento_porta = -1;
+    anomalia->boss_exposto = false;
+    anomalia->boss_canalizando = false;
+    anomalia->boss_atordoado = false;
+    anomalia->boss_atordoado_timer = 0.0f;
+    anomalia->boss_zigzag_timer = 0.0f;
+    anomalia->boss_zigzag_direcao = 1.0f;
+    anomalia->boss_flutuacao_fase = 0.0f;
+    anomalia->boss_alternar_ataque_fase2 = false;
+    anomalia->temperatura = TEMP_ESTACAO;
+}
+
+static void instanciar_nuvem_radioativa_boss(Particula *particulas, int max_particulas,
+                                             float x, float y, int quantidade) {
+    if (!particulas || max_particulas <= 0) return;
+
+    for (int i = 0; i < quantidade; i++) {
+        float angulo = ((float)(rand() % 3600) / 3600.0f) * 2.0f * ALLEGRO_PI;
+        float vel = 0.15f + ((float)(rand() % 100) / 100.0f) * 0.45f;
+        float vx = cosf(angulo) * vel;
+        float vy = sinf(angulo) * vel - 0.12f;
+        float larg = 7.0f + (float)(rand() % 7);
+        float alt = 5.0f + (float)(rand() % 6);
+        unsigned char r = (unsigned char)(35 + (rand() % 35));
+        unsigned char g = (unsigned char)(200 + (rand() % 56));
+        unsigned char b = (unsigned char)(45 + (rand() % 35));
+        ALLEGRO_COLOR cor = al_map_rgb(r, g, b);
+        instanciar_particula_retangular(particulas, max_particulas, x, y, vx, vy,
+                                        BOSS_ZERO_NUVEM_VIDA, PARTICULA_NUVEM_RAD, cor, larg, alt);
+    }
+}
+
+static void obter_posicao_orbita_boss(const Inimigo *anomalia, int indice, float *x, float *y) {
+    if (!anomalia || !x || !y) return;
+
+    float angulo = anomalia->boss_fragmento_angulo[indice];
+    *x = anomalia->x + cosf(angulo) * BOSS_ZERO_ORBITA_RAIO;
+    *y = anomalia->y + sinf(angulo) * BOSS_ZERO_ORBITA_RAIO * 0.30f;
+}
+
+static int contar_fragmentos_orbitando(const Inimigo *anomalia) {
+    if (!anomalia) return 0;
+
+    int total = 0;
+    for (int i = 0; i < BOSS_ZERO_FRAGMENTOS; i++) {
+        if (anomalia->boss_fragmento_ativo[i] && anomalia->boss_fragmento_estado[i] == BOSS_FRAG_ORBITANDO) {
+            total++;
+        }
+    }
+    return total;
+}
+
+static int selecionar_fragmento_boss_zero(const Inimigo *anomalia, int estado) {
+    if (!anomalia) return -1;
+
+    for (int i = 0; i < BOSS_ZERO_FRAGMENTOS; i++) {
+        if (anomalia->boss_fragmento_ativo[i] && anomalia->boss_fragmento_estado[i] == estado) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static void soltar_fragmento_boss_zero(Inimigo *anomalia, int indice) {
+    if (!anomalia || indice < 0 || indice >= BOSS_ZERO_FRAGMENTOS) return;
+    if (!anomalia->boss_fragmento_ativo[indice]) return;
+
+    anomalia->boss_fragmento_estado[indice] = BOSS_FRAG_CAINDO;
+    anomalia->boss_fragmento_vx[indice] = ((float)(rand() % 200) / 100.0f) - 1.0f;
+    anomalia->boss_fragmento_vy[indice] = -0.6f - ((float)(rand() % 100) / 100.0f);
+    anomalia->boss_fragmento_tempo[indice] = 0.0f;
+}
+
+static void aplicar_dano_jogador_boss_zero(Jogador *faxineiro, float dano,
+                                           TextoFlutuante *textos, int max_textos) {
+    if (!faxineiro || faxineiro->morreu || faxineiro->timer_dano > 0) return;
+
+    faxineiro->barra_vida -= dano;
+    if (faxineiro->barra_vida < 0.0f) faxineiro->barra_vida = 0.0f;
+    faxineiro->timer_dano = BOSS_ZERO_METAL_COOLDOWN;
+
+    char msg_dano[16];
+    snprintf(msg_dano, sizeof(msg_dano), "-%.0f", dano);
+    float topo_jog = (faxineiro->y + (faxineiro->h * 0.5f)) - faxineiro->body_h;
+    instanciar_texto_flutuante(textos, max_textos, faxineiro->x, topo_jog - 12.0f, msg_dano,
+                               al_map_rgb(255, 110, 70));
+}
+
+static void aplicar_dano_boss_zero(Inimigo *anomalia, int indice_fragmento, float dano) {
+    if (!anomalia || anomalia->morto) return;
+
+    if (indice_fragmento >= 0 && indice_fragmento < BOSS_ZERO_FRAGMENTOS &&
+        anomalia->boss_fragmento_ativo[indice_fragmento]) {
+        anomalia->boss_fragmento_ativo[indice_fragmento] = false;
+        anomalia->boss_fragmento_estado[indice_fragmento] = BOSS_FRAG_ORBITANDO;
+        anomalia->boss_fragmento_tempo[indice_fragmento] = 0.0f;
+        anomalia->boss_fragmentos_ativos--;
+        if (anomalia->boss_fragmentos_ativos < 0) anomalia->boss_fragmentos_ativos = 0;
+    }
+
+    anomalia->boss_flash_timer = BOSS_ZERO_FLASH_SEG;
+    anomalia->hp -= dano;
+    if (anomalia->hp < 0.0f) anomalia->hp = 0.0f;
+
+    if (anomalia->hp <= 0.0f && !anomalia->boss_colapsando) {
+        anomalia->boss_colapsando = true;
+        anomalia->boss_colapso_timer = BOSS_ZERO_COLAPSO_SEG;
+        anomalia->vel_x_atual = 0.0f;
+        anomalia->vel_y = 0.0f;
+        anomalia->boss_ataque_atual = BOSS_ATAQUE_NENHUM;
+        anomalia->boss_canalizando = false;
+        anomalia->boss_exposto = false;
+        for (int i = 0; i < BOSS_ZERO_FRAGMENTOS; i++) {
+            anomalia->boss_fragmento_vx[i] = 0.0f;
+            anomalia->boss_fragmento_vy[i] = 0.0f;
+        }
+    }
+}
+
+static float boss_zero_nivel_alvo(const Inimigo *anomalia, const Jogador *faxineiro) {
+    if (!anomalia || !faxineiro) return BOSS_ZERO_Y_BASE;
+
+    float alvo = faxineiro->y;
+    float melhor = BOSS_ZERO_Y_BASE;
+    float dist_melhor = fabsf(alvo - melhor);
+
+    float niveis[4] = {
+        BOSS_ZERO_Y_BASE,
+        BOSS_ZERO_NIVEL_PLAT1_Y,
+        BOSS_ZERO_NIVEL_PLAT2_Y,
+        BOSS_ZERO_NIVEL_PLAT3_Y
+    };
+    for (int i = 0; i < 4; i++) {
+        float dist = fabsf(alvo - niveis[i]);
+        if (dist < dist_melhor) {
+            dist_melhor = dist;
+            melhor = niveis[i];
+        }
+    }
+    return melhor;
+}
+
+static void recuar_boss_zero_limite_radiacao(Inimigo *anomalia, const Jogador *faxineiro,
+                                             float vel_recuo, bool *moveu) {
+    if (!anomalia || !faxineiro || !moveu) return;
+
+    float jog_cx = faxineiro->x;
+    float jog_cy = (faxineiro->y + (faxineiro->h * 0.5f)) - (faxineiro->body_h * 0.5f);
+    float dx = jog_cx - anomalia->x;
+    float dy = jog_cy - anomalia->y;
+    float distancia = sqrtf((dx * dx) + (dy * dy));
+    if (distancia >= BOSS_ZERO_DISTANCIA_MINIMA - BOSS_ZERO_DISTANCIA_TOLERANCIA) return;
+
+    float direcao = (dx >= 0.0f) ? -1.0f : 1.0f;
+    float dest_x = anomalia->x + (direcao * vel_recuo);
+    float min_x = anomalia->w * 0.5f;
+    float max_x = (float)LARGURA_MAPA - min_x;
+
+    if (dest_x < min_x || dest_x > max_x) {
+        float niveis[4] = {
+            BOSS_ZERO_Y_BASE,
+            BOSS_ZERO_NIVEL_PLAT1_Y,
+            BOSS_ZERO_NIVEL_PLAT2_Y,
+            BOSS_ZERO_NIVEL_PLAT3_Y
+        };
+        float melhor_y = anomalia->y;
+        float maior_dist_y = fabsf(melhor_y - jog_cy);
+        for (int i = 0; i < 4; i++) {
+            float dist_y = fabsf(niveis[i] - jog_cy);
+            if (dist_y > maior_dist_y) {
+                maior_dist_y = dist_y;
+                melhor_y = niveis[i];
+            }
+        }
+        anomalia->y += (melhor_y > anomalia->y) ? (vel_recuo * 0.75f) : -(vel_recuo * 0.75f);
+        if (anomalia->y > BOSS_ZERO_Y_BASE) anomalia->y = BOSS_ZERO_Y_BASE;
+        if (anomalia->y < BOSS_ZERO_NIVEL_PLAT3_Y - BOSS_ZERO_FLUTUACAO) {
+            anomalia->y = BOSS_ZERO_NIVEL_PLAT3_Y - BOSS_ZERO_FLUTUACAO;
+        }
+        anomalia->vel_x_atual = 0.0f;
+    } else {
+        anomalia->x = dest_x;
+        anomalia->vel_x_atual = direcao * vel_recuo;
+    }
+
+    anomalia->vel_y = 0.0f;
+    *moveu = true;
+}
+
+static float boss_zero_fator_velocidade(const Inimigo *anomalia) {
+    if (!anomalia || anomalia->hp_max <= 0.0f) return 1.0f;
+    float progresso = 1.0f - (anomalia->hp / anomalia->hp_max);
+    if (progresso < 0.0f) progresso = 0.0f;
+    if (progresso > 1.0f) progresso = 1.0f;
+    return 1.0f + (2.0f * progresso);
+}
+
+static void finalizar_ataque_boss_zero(Inimigo *anomalia, int proximo_ataque) {
+    if (!anomalia) return;
+
+    anomalia->boss_ataque_atual = BOSS_ATAQUE_NENHUM;
+    anomalia->boss_ataque_timer = 0.0f;
+    anomalia->boss_investida_timer = 0.0f;
+    anomalia->boss_canalizando = false;
+    anomalia->boss_exposto = false;
+    anomalia->boss_intervalo_timer = BOSS_ZERO_INTERVALO_ATAQUE;
+    anomalia->boss_ataque_seguinte = proximo_ataque;
+    if (anomalia->boss_fragmento_ataque >= 0 &&
+        anomalia->boss_fragmento_ataque < BOSS_ZERO_FRAGMENTOS &&
+        anomalia->boss_fragmento_ativo[anomalia->boss_fragmento_ataque]) {
+        int frag = anomalia->boss_fragmento_ataque;
+        if (anomalia->boss_fragmento_estado[frag] == BOSS_FRAG_GIRO ||
+            anomalia->boss_fragmento_estado[frag] == BOSS_FRAG_QUICANDO ||
+            anomalia->boss_fragmento_estado[frag] == BOSS_FRAG_TELEGUIADO) {
+            anomalia->boss_fragmento_estado[frag] = BOSS_FRAG_VOLTANDO;
+            anomalia->boss_fragmento_tempo[frag] = 0.0f;
+        }
+    }
+    anomalia->boss_fragmento_ataque = -1;
+}
+
+static void interromper_quicando_boss_zero(Inimigo *anomalia) {
+    if (!anomalia || anomalia->boss_ataque_atual != BOSS_ATAQUE_QUICANDO) return;
+
+    int frag = anomalia->boss_fragmento_ataque;
+    if (frag < 0 || frag >= BOSS_ZERO_FRAGMENTOS ||
+        !anomalia->boss_fragmento_ativo[frag]) {
+        frag = selecionar_fragmento_boss_zero(anomalia, BOSS_FRAG_QUICANDO);
+    }
+    if (frag >= 0) soltar_fragmento_boss_zero(anomalia, frag);
+
+    finalizar_ataque_boss_zero(anomalia, anomalia->boss_fase == 2
+                               ? BOSS_ATAQUE_ALINHAMENTO : BOSS_ATAQUE_TELEGUIADO);
+}
+
+static void atualizar_angulo_metal_boss_zero(Inimigo *anomalia, int indice) {
+    if (!anomalia || indice < 0 || indice >= BOSS_ZERO_FRAGMENTOS) return;
+
+    int estado = anomalia->boss_fragmento_estado[indice];
+    if (estado == BOSS_FRAG_ORBITANDO || estado == BOSS_FRAG_GIRO ||
+        estado == BOSS_FRAG_PORTA || estado == BOSS_FRAG_NO_CHAO) return;
+
+    float vx = anomalia->boss_fragmento_vx[indice];
+    float vy = anomalia->boss_fragmento_vy[indice];
+    if ((vx * vx + vy * vy) > 0.0001f) {
+        anomalia->boss_fragmento_angulo[indice] = atan2f(vy, vx);
+    }
+}
+
+static void atualizar_fragmentos_boss_zero(Inimigo *anomalia, Jogador *faxineiro,
+                                            Plataforma *plataformas, int total_plat,
+                                            TextoFlutuante *textos, int max_textos, float dt) {
+    if (!anomalia) return;
+
+    float jog_cx = faxineiro ? faxineiro->x : -1000.0f;
+    float jog_cy = faxineiro
+        ? ((faxineiro->y + (faxineiro->h * 0.5f)) - (faxineiro->body_h * 0.5f))
+        : -1000.0f;
+    float metade = (BOSS_ZERO_FRAGMENTO_TAM * 0.5f) + 4.0f;
+    float margem_x = BOSS_ZERO_FRAGMENTO_TAM * 0.5f;
+    float margem_y = BOSS_ZERO_FRAGMENTO_TAM * 0.5f;
+    float pe_anterior = 0.0f;
+    float pe_atual = 0.0f;
+
+    for (int i = 0; i < BOSS_ZERO_FRAGMENTOS; i++) {
+        if (!anomalia->boss_fragmento_ativo[i]) continue;
+
+        float ox = 0.0f;
+        float oy = 0.0f;
+        obter_posicao_orbita_boss(anomalia, i, &ox, &oy);
+        int estado = anomalia->boss_fragmento_estado[i];
+
+        if (estado == BOSS_FRAG_ORBITANDO) {
+            anomalia->boss_fragmento_x[i] = ox;
+            anomalia->boss_fragmento_y[i] = oy;
+            anomalia->boss_fragmento_vx[i] = 0.0f;
+            anomalia->boss_fragmento_vy[i] = 0.0f;
+            continue;
+        }
+
+        if (estado == BOSS_FRAG_PORTA) {
+            anomalia->boss_fragmento_x[i] = BOSS_ZERO_PORTA_X;
+            anomalia->boss_fragmento_y[i] = BOSS_ZERO_PORTA_Y;
+            anomalia->boss_fragmento_vx[i] = 0.0f;
+            anomalia->boss_fragmento_vy[i] = 0.0f;
+            continue;
+        }
+
+        if (estado == BOSS_FRAG_NO_CHAO) {
+            anomalia->boss_fragmento_vx[i] = 0.0f;
+            anomalia->boss_fragmento_vy[i] = 0.0f;
+            continue;
+        }
+
+        if (estado == BOSS_FRAG_GIRO) {
+            float angulo = anomalia->boss_fragmento_angulo[i];
+            anomalia->boss_fragmento_x[i] = anomalia->x + cosf(angulo) * BOSS_ZERO_ORBITA_RAIO * 0.72f;
+            anomalia->boss_fragmento_y[i] = anomalia->y + sinf(angulo) * BOSS_ZERO_ORBITA_RAIO * 0.32f;
+        } else if (estado == BOSS_FRAG_INDO) {
+            anomalia->boss_fragmento_x[i] += anomalia->boss_fragmento_vx[i];
+            anomalia->boss_fragmento_y[i] += anomalia->boss_fragmento_vy[i];
+            anomalia->boss_fragmento_tempo[i] += dt;
+            if (anomalia->boss_fragmento_tempo[i] >= 1.1f) {
+                anomalia->boss_fragmento_estado[i] = BOSS_FRAG_VOLTANDO;
+                anomalia->boss_fragmento_tempo[i] = 0.0f;
+            }
+        } else if (estado == BOSS_FRAG_QUICANDO) {
+            float dx = jog_cx - anomalia->boss_fragmento_x[i];
+            float dy = jog_cy - anomalia->boss_fragmento_y[i];
+            float dist = sqrtf((dx * dx) + (dy * dy));
+            if (dist < 0.001f) {
+                dx = 1.0f;
+                dy = 0.0f;
+                dist = 1.0f;
+            }
+            anomalia->boss_fragmento_vx[i] += (dx / dist) * 0.07f;
+            anomalia->boss_fragmento_vy[i] += (dy / dist) * 0.07f;
+            float vel = sqrtf((anomalia->boss_fragmento_vx[i] * anomalia->boss_fragmento_vx[i]) +
+                              (anomalia->boss_fragmento_vy[i] * anomalia->boss_fragmento_vy[i]));
+            if (vel > BOSS_ZERO_QUICANDO_VEL) {
+                float escala = BOSS_ZERO_QUICANDO_VEL / vel;
+                anomalia->boss_fragmento_vx[i] *= escala;
+                anomalia->boss_fragmento_vy[i] *= escala;
+            }
+            anomalia->boss_fragmento_x[i] += anomalia->boss_fragmento_vx[i];
+            anomalia->boss_fragmento_y[i] += anomalia->boss_fragmento_vy[i];
+
+            if (anomalia->boss_fragmento_x[i] < margem_x) {
+                anomalia->boss_fragmento_x[i] = margem_x;
+                anomalia->boss_fragmento_vx[i] = fabsf(anomalia->boss_fragmento_vx[i]);
+            } else if (anomalia->boss_fragmento_x[i] > (float)LARGURA_MAPA - margem_x) {
+                anomalia->boss_fragmento_x[i] = (float)LARGURA_MAPA - margem_x;
+                anomalia->boss_fragmento_vx[i] = -fabsf(anomalia->boss_fragmento_vx[i]);
+            }
+            if (anomalia->boss_fragmento_y[i] < BOSS_ZERO_TETO_Y + margem_y) {
+                anomalia->boss_fragmento_y[i] = BOSS_ZERO_TETO_Y + margem_y;
+                anomalia->boss_fragmento_vy[i] = fabsf(anomalia->boss_fragmento_vy[i]);
+            } else if (anomalia->boss_fragmento_y[i] > BOSS_ZERO_CHAO_Y - margem_y) {
+                anomalia->boss_fragmento_y[i] = BOSS_ZERO_CHAO_Y - margem_y;
+                anomalia->boss_fragmento_vy[i] = -fabsf(anomalia->boss_fragmento_vy[i]);
+            }
+
+            anomalia->boss_fragmento_tempo[i] += dt;
+            if (dist <= metade || anomalia->boss_fragmento_tempo[i] >= BOSS_ZERO_QUICANDO_MAX_SEG) {
+                anomalia->boss_fragmento_estado[i] = BOSS_FRAG_VOLTANDO;
+                anomalia->boss_fragmento_tempo[i] = 0.0f;
+            }
+        } else if (estado == BOSS_FRAG_TELEGUIADO) {
+            float dx = jog_cx - anomalia->boss_fragmento_x[i];
+            float dy = jog_cy - anomalia->boss_fragmento_y[i];
+            float dist = sqrtf((dx * dx) + (dy * dy));
+            if (dist < 0.001f) {
+                dx = 1.0f;
+                dy = 0.0f;
+                dist = 1.0f;
+            }
+            anomalia->boss_fragmento_vx[i] = (dx / dist) * BOSS_ZERO_TELEGUIADO_VEL;
+            anomalia->boss_fragmento_vy[i] = (dy / dist) * BOSS_ZERO_TELEGUIADO_VEL;
+            anomalia->boss_fragmento_x[i] += anomalia->boss_fragmento_vx[i];
+            anomalia->boss_fragmento_y[i] += anomalia->boss_fragmento_vy[i];
+            anomalia->boss_fragmento_tempo[i] += dt;
+            if (anomalia->boss_fragmento_tempo[i] >= BOSS_ZERO_TELEGUIADO_MAX_SEG) {
+                soltar_fragmento_boss_zero(anomalia, i);
+            }
+        } else if (estado == BOSS_FRAG_VOLTANDO) {
+            float dx = ox - anomalia->boss_fragmento_x[i];
+            float dy = oy - anomalia->boss_fragmento_y[i];
+            float dist = sqrtf((dx * dx) + (dy * dy));
+            if (dist <= BOSS_ZERO_VOLTA_VEL) {
+                anomalia->boss_fragmento_x[i] = ox;
+                anomalia->boss_fragmento_y[i] = oy;
+                anomalia->boss_fragmento_vx[i] = 0.0f;
+                anomalia->boss_fragmento_vy[i] = 0.0f;
+                anomalia->boss_fragmento_estado[i] = BOSS_FRAG_ORBITANDO;
+            } else {
+                anomalia->boss_fragmento_vx[i] = (dx / dist) * BOSS_ZERO_VOLTA_VEL;
+                anomalia->boss_fragmento_vy[i] = (dy / dist) * BOSS_ZERO_VOLTA_VEL;
+                anomalia->boss_fragmento_x[i] += anomalia->boss_fragmento_vx[i];
+                anomalia->boss_fragmento_y[i] += anomalia->boss_fragmento_vy[i];
+            }
+        } else if (estado == BOSS_FRAG_CAINDO) {
+            pe_anterior = anomalia->boss_fragmento_y[i] + margem_y - anomalia->boss_fragmento_vy[i];
+            anomalia->boss_fragmento_vy[i] += BOSS_ZERO_GRAVIDADE_METAL;
+            anomalia->boss_fragmento_vx[i] *= 0.99f;
+            anomalia->boss_fragmento_x[i] += anomalia->boss_fragmento_vx[i];
+            anomalia->boss_fragmento_y[i] += anomalia->boss_fragmento_vy[i];
+            pe_atual = anomalia->boss_fragmento_y[i] + margem_y;
+
+            for (int p = 0; p < total_plat; p++) {
+                if (plataformas[p].sala != anomalia->sala_origem) continue;
+                Plataforma plat = plataformas[p];
+                bool colide_x = (anomalia->boss_fragmento_x[i] + margem_x > plat.x) &&
+                                (anomalia->boss_fragmento_x[i] - margem_x < plat.x + plat.w);
+                if (colide_x && anomalia->boss_fragmento_vy[i] >= 0.0f &&
+                    pe_anterior <= plat.y + 0.1f && pe_atual >= plat.y) {
+                    anomalia->boss_fragmento_y[i] = plat.y - margem_y;
+                    anomalia->boss_fragmento_vx[i] = 0.0f;
+                    anomalia->boss_fragmento_vy[i] = 0.0f;
+                    anomalia->boss_fragmento_estado[i] = BOSS_FRAG_NO_CHAO;
+                    anomalia->boss_fragmento_angulo[i] = 0.0f;
+                    break;
+                }
+            }
+
+            if (anomalia->boss_fragmento_estado[i] == BOSS_FRAG_CAINDO &&
+                pe_atual >= BOSS_ZERO_CHAO_Y) {
+                anomalia->boss_fragmento_y[i] = BOSS_ZERO_CHAO_Y - margem_y;
+                anomalia->boss_fragmento_vx[i] = 0.0f;
+                anomalia->boss_fragmento_vy[i] = 0.0f;
+                anomalia->boss_fragmento_estado[i] = BOSS_FRAG_NO_CHAO;
+            anomalia->boss_fragmento_angulo[i] = 0.0f;
+            }
+            atualizar_angulo_metal_boss_zero(anomalia, i);
+            continue;
+        }
+
+        if (estado == BOSS_FRAG_ARREMESSO_PORTA) {
+            float dx = BOSS_ZERO_PORTA_X - anomalia->boss_fragmento_x[i];
+            float dy = BOSS_ZERO_PORTA_Y - anomalia->boss_fragmento_y[i];
+            float dist = sqrtf((dx * dx) + (dy * dy));
+            float passo = BOSS_ZERO_ARREMESSO_PORTA_VEL;
+            if (dist <= passo || dist < 0.001f) {
+                anomalia->boss_fragmento_x[i] = BOSS_ZERO_PORTA_X;
+                anomalia->boss_fragmento_y[i] = BOSS_ZERO_PORTA_Y;
+                anomalia->boss_fragmento_vx[i] = 0.0f;
+                anomalia->boss_fragmento_vy[i] = 0.0f;
+                anomalia->boss_fragmento_estado[i] = BOSS_FRAG_PORTA;
+                anomalia->boss_fragmento_angulo[i] = 0.0f;
+                anomalia->boss_porta_bloqueada = true;
+                anomalia->boss_entrada_feita = true;
+                anomalia->boss_entrada_estado = BOSS_ENTRADA_CONCLUIDA;
+                anomalia->boss_entrada_timer = 0.0f;
+                anomalia->boss_fragmento_porta = -1;
+            } else {
+                anomalia->boss_fragmento_vx[i] = (dx / dist) * passo;
+                anomalia->boss_fragmento_vy[i] = (dy / dist) * passo;
+                anomalia->boss_fragmento_x[i] += anomalia->boss_fragmento_vx[i];
+                anomalia->boss_fragmento_y[i] += anomalia->boss_fragmento_vy[i];
+                anomalia->boss_fragmento_tempo[i] += dt;
+            }
+
+            if (faxineiro && !faxineiro->morreu) {
+            float raio_x = metade + (faxineiro->w * 0.5f);
+            float raio_y = metade + (faxineiro->body_h * 0.5f);
+            if (fabsf(anomalia->boss_fragmento_x[i] - jog_cx) <= raio_x &&
+                fabsf(anomalia->boss_fragmento_y[i] - jog_cy) <= raio_y) {
+                aplicar_dano_jogador_boss_zero(faxineiro, BOSS_ZERO_DANO_METAL, textos, max_textos);
+            }
+        }
+            atualizar_angulo_metal_boss_zero(anomalia, i);
+            continue;
+        }
+
+        atualizar_angulo_metal_boss_zero(anomalia, i);
+        if (faxineiro && !faxineiro->morreu &&
+            fabsf(anomalia->boss_fragmento_x[i] - jog_cx) <= metade &&
+            fabsf(anomalia->boss_fragmento_y[i] - jog_cy) <= metade) {
+            aplicar_dano_jogador_boss_zero(faxineiro, BOSS_ZERO_DANO_METAL, textos, max_textos);
+        }
+    }
+}
+
+static void processar_projeteis_boss_zero(Inimigo *anomalia, Jogador *faxineiro, int sala_atual,
+                                          Projetil *projeteis, int max_proj,
+                                          Particula *particulas, int max_particulas,
+                                          MarcaFuligem *marcas_fuligem, int max_marcas,
+                                          TextoFlutuante *textos, int max_textos) {
+    if (!anomalia || !projeteis || sala_atual != anomalia->sala_origem ||
+        anomalia->boss_colapsando || !anomalia->ativo) return;
+
+    for (int i = 0; i < max_proj; i++) {
+        if (!projeteis[i].ativo) continue;
+
+        bool acertou = false;
+        bool bloqueado = false;
+        bool acertou_centro = false;
+        int fragmento = -1;
+        float impacto_x = projeteis[i].x;
+        float impacto_y = projeteis[i].y;
+
+        for (int f = 0; f < BOSS_ZERO_FRAGMENTOS; f++) {
+            if (!anomalia->boss_fragmento_ativo[f]) continue;
+            float metade = (BOSS_ZERO_FRAGMENTO_TAM * 0.5f) + 4.0f;
+            if (fabsf(projeteis[i].x - anomalia->boss_fragmento_x[f]) <= metade &&
+                fabsf(projeteis[i].y - anomalia->boss_fragmento_y[f]) <= metade) {
+                acertou = true;
+                impacto_x = anomalia->boss_fragmento_x[f];
+                impacto_y = anomalia->boss_fragmento_y[f];
+                (void)anomalia->boss_fragmento_estado[f];
+                bloqueado = true;
+                break;
+            }
+        }
+
+        if (!acertou) {
+            acertou_centro =
+                (projeteis[i].x > anomalia->x - BOSS_ZERO_RAIO_ESFERA) &&
+                (projeteis[i].x < anomalia->x + BOSS_ZERO_RAIO_ESFERA) &&
+                (projeteis[i].y > anomalia->y - BOSS_ZERO_RAIO_ESFERA) &&
+                (projeteis[i].y < anomalia->y + BOSS_ZERO_RAIO_ESFERA);
+            if (acertou_centro) {
+                acertou = true;
+                impacto_x = projeteis[i].x;
+                impacto_y = projeteis[i].y;
+
+                if (anomalia->boss_fase == 2) {
+                    bloqueado = false;
+                } else if (anomalia->boss_exposto &&
+                           (anomalia->boss_ataque_atual == BOSS_ATAQUE_TELEGUIADO ||
+                            anomalia->boss_ataque_atual == BOSS_ATAQUE_QUICANDO)) {
+                    bloqueado = false;
+                } else if (contar_fragmentos_orbitando(anomalia) > 0) {
+                    bloqueado = true;
+                } else {
+                    fragmento = selecionar_fragmento_boss_zero(anomalia, BOSS_FRAG_INDO);
+                    if (fragmento < 0) fragmento = selecionar_fragmento_boss_zero(anomalia, BOSS_FRAG_VOLTANDO);
+                }
+            }
+        }
+
+        if (!acertou) continue;
+        projeteis[i].ativo = false;
+
+        if (fragmento >= 0) {
+            instanciar_splash_agua(particulas, max_particulas, impacto_x, impacto_y, projeteis[i].vel_x);
+            aplicar_dano_boss_zero(anomalia, fragmento, BOSS_ZERO_DANO_POR_GOTA);
+            continue;
+        }
+
+        if (bloqueado || projeteis[i].tipo != PROJETIL_AGUA) {
+            instanciar_splash_agua(particulas, max_particulas, impacto_x, impacto_y, projeteis[i].vel_x);
+            continue;
+        }
+
+        executar_explosao_quimica(anomalia, faxineiro, sala_atual,
+                                  particulas, max_particulas,
+                                  marcas_fuligem, max_marcas,
+                                  textos, max_textos);
+        instanciar_evaporacao_agua(particulas, max_particulas, anomalia, 10 + (rand() % 6));
+
+        if (anomalia->boss_fase == 2) {
+            instanciar_nuvem_persistente(particulas, max_particulas, anomalia, PARTICULA_NUVEM_ACIDA);
+            instanciar_nuvem_radioativa_boss(particulas, max_particulas, impacto_x, impacto_y, 8 + (rand() % 5));
+            interromper_quicando_boss_zero(anomalia);
+            aplicar_dano_boss_zero(anomalia, -1, anomalia->hp_max * BOSS_ZERO_DANO_FASE2_FRACAO);
+            continue;
+        }
+
+        if (acertou_centro && anomalia->boss_exposto &&
+            anomalia->boss_ataque_atual == BOSS_ATAQUE_QUICANDO) {
+            instanciar_nuvem_radioativa_boss(particulas, max_particulas, impacto_x, impacto_y,
+                                             14 + (rand() % 7));
+            interromper_quicando_boss_zero(anomalia);
+            aplicar_dano_boss_zero(anomalia, -1, anomalia->hp_max * BOSS_ZERO_DANO_FASE1_FRACAO);
+            continue;
+        }
+
+        if (acertou_centro && anomalia->boss_exposto &&
+            anomalia->boss_ataque_atual == BOSS_ATAQUE_TELEGUIADO) {
+            int tele = selecionar_fragmento_boss_zero(anomalia, BOSS_FRAG_TELEGUIADO);
+            if (tele >= 0) soltar_fragmento_boss_zero(anomalia, tele);
+            instanciar_nuvem_radioativa_boss(particulas, max_particulas, impacto_x, impacto_y,
+                                             14 + (rand() % 7));
+            finalizar_ataque_boss_zero(anomalia, BOSS_ATAQUE_GIRO);
+            aplicar_dano_boss_zero(anomalia, -1, anomalia->hp_max * BOSS_ZERO_DANO_FASE1_FRACAO);
+            continue;
+        }
+
+        instanciar_nuvem_radioativa_boss(particulas, max_particulas, impacto_x, impacto_y,
+                                         12 + (rand() % 7));
+        if (acertou_centro) {
+            aplicar_dano_boss_zero(anomalia, -1, anomalia->hp_max * BOSS_ZERO_DANO_FASE1_FRACAO);
+        } else {
+            aplicar_dano_boss_zero(anomalia, fragmento, BOSS_ZERO_DANO_POR_GOTA);
+        }
+    }
+}
+
+static void definir_vetor_investida_boss_zero(Inimigo *anomalia, const Jogador *faxineiro) {
+    if (!anomalia) return;
+
+    float dx = faxineiro ? (faxineiro->x - anomalia->x) : 1.0f;
+    float dy = faxineiro
+        ? (((faxineiro->y + (faxineiro->h * 0.5f)) - (faxineiro->body_h * 0.5f)) - anomalia->y)
+        : 0.0f;
+    float dist = sqrtf((dx * dx) + (dy * dy));
+    if (dist < 0.001f) {
+        dx = 1.0f;
+        dy = 0.0f;
+        dist = 1.0f;
+    }
+    anomalia->boss_investida_dx = dx / dist;
+    anomalia->boss_investida_dy = dy / dist;
+    anomalia->boss_investida_timer = BOSS_ZERO_INVESTIDA_MAX_SEG;
+}
+
+static void iniciar_ataque_boss_zero(Inimigo *anomalia, Jogador *faxineiro) {
+    if (!anomalia) return;
+
+    int ataque = anomalia->boss_ataque_seguinte;
+    int proximo = BOSS_ATAQUE_GIRO;
+    int fragmento = -1;
+
+    if (ataque == BOSS_ATAQUE_GIRO) {
+        proximo = BOSS_ATAQUE_QUICANDO;
+        fragmento = selecionar_fragmento_boss_zero(anomalia, BOSS_FRAG_ORBITANDO);
+        if (fragmento < 0) {
+            finalizar_ataque_boss_zero(anomalia, proximo);
+            return;
+        }
+        anomalia->boss_fragmento_estado[fragmento] = BOSS_FRAG_GIRO;
+        anomalia->boss_fragmento_tempo[fragmento] = 0.0f;
+        anomalia->boss_ataque_timer = BOSS_ZERO_GIRO_SEG;
+        anomalia->boss_canalizando = true;
+        definir_vetor_investida_boss_zero(anomalia, faxineiro);
+    } else if (ataque == BOSS_ATAQUE_QUICANDO) {
+        proximo = anomalia->boss_fase == 2 ? BOSS_ATAQUE_ALINHAMENTO : BOSS_ATAQUE_TELEGUIADO;
+        fragmento = selecionar_fragmento_boss_zero(anomalia, BOSS_FRAG_ORBITANDO);
+        if (fragmento < 0) {
+            finalizar_ataque_boss_zero(anomalia, proximo);
+            return;
+        }
+        float ox = 0.0f;
+        float oy = 0.0f;
+        obter_posicao_orbita_boss(anomalia, fragmento, &ox, &oy);
+        anomalia->boss_fragmento_x[fragmento] = ox;
+        anomalia->boss_fragmento_y[fragmento] = oy;
+        anomalia->boss_fragmento_vx[fragmento] = 1.1f;
+        anomalia->boss_fragmento_vy[fragmento] = -BOSS_ZERO_QUICANDO_VEL;
+        anomalia->boss_fragmento_tempo[fragmento] = 0.0f;
+        anomalia->boss_fragmento_estado[fragmento] = BOSS_FRAG_QUICANDO;
+        anomalia->boss_ataque_timer = BOSS_ZERO_QUICANDO_MAX_SEG;
+        anomalia->boss_exposto = true;
+    } else if (ataque == BOSS_ATAQUE_TELEGUIADO) {
+        proximo = BOSS_ATAQUE_GIRO;
+        fragmento = selecionar_fragmento_boss_zero(anomalia, BOSS_FRAG_ORBITANDO);
+        if (fragmento < 0) {
+            finalizar_ataque_boss_zero(anomalia, proximo);
+            return;
+        }
+        float dx = faxineiro ? (faxineiro->x - anomalia->x) : 1.0f;
+        float dy = faxineiro
+            ? (((faxineiro->y + (faxineiro->h * 0.5f)) - (faxineiro->body_h * 0.5f)) - anomalia->y)
+            : 0.0f;
+        float dist = sqrtf((dx * dx) + (dy * dy));
+        if (dist < 0.001f) {
+            dx = 1.0f;
+            dy = 0.0f;
+            dist = 1.0f;
+        }
+        float ox = 0.0f;
+        float oy = 0.0f;
+        obter_posicao_orbita_boss(anomalia, fragmento, &ox, &oy);
+        anomalia->boss_fragmento_x[fragmento] = ox;
+        anomalia->boss_fragmento_y[fragmento] = oy;
+        anomalia->boss_fragmento_vx[fragmento] = (dx / dist) * BOSS_ZERO_TELEGUIADO_VEL;
+        anomalia->boss_fragmento_vy[fragmento] = (dy / dist) * BOSS_ZERO_TELEGUIADO_VEL;
+        anomalia->boss_fragmento_tempo[fragmento] = 0.0f;
+        anomalia->boss_fragmento_estado[fragmento] = BOSS_FRAG_TELEGUIADO;
+        anomalia->boss_ataque_timer = BOSS_ZERO_TELEGUIADO_MAX_SEG;
+        anomalia->boss_exposto = true;
+    } else if (ataque == BOSS_ATAQUE_ALINHAMENTO) {
+        proximo = BOSS_ATAQUE_QUICANDO;
+        anomalia->boss_ataque_timer = 0.0f;
+        anomalia->boss_canalizando = false;
+        anomalia->boss_alternar_ataque_fase2 = true;
+    } else {
+        finalizar_ataque_boss_zero(anomalia, anomalia->boss_fase == 2
+                                   ? BOSS_ATAQUE_ALINHAMENTO : BOSS_ATAQUE_GIRO);
+        return;
+    }
+
+    anomalia->boss_ataque_atual = ataque;
+    anomalia->boss_fragmento_ataque = fragmento;
+    anomalia->boss_intervalo_timer = 0.0f;
+}
+
+static void atualizar_rampa_temperatura_fase2_boss_zero(Inimigo *anomalia, float dt) {
+    if (!anomalia || anomalia->boss_fase != 2) return;
+
+    anomalia->boss_fase2_tempo += dt;
+    if (anomalia->boss_fase2_tempo < 0.0f) anomalia->boss_fase2_tempo = 0.0f;
+
+    float progresso = anomalia->boss_fase2_tempo / BOSS_ZERO_FASE2_RAMPA_SEG;
+    if (progresso < 0.0f) progresso = 0.0f;
+    if (progresso > 1.0f) progresso = 1.0f;
+
+    anomalia->temperatura = BOSS_ZERO_FASE2_TEMP_INICIAL +
+        (BOSS_ZERO_FASE2_TEMP - BOSS_ZERO_FASE2_TEMP_INICIAL) * progresso;
+}
+
+static void atualizar_boss_elemento_zero(Inimigo *anomalia, Jogador *faxineiro, int sala_atual,
+                                          Plataforma *plataformas, int total_plat,
+                                          Projetil *projeteis, int max_proj,
+                                          Particula *particulas, int max_particulas,
+                                          MarcaFuligem *marcas_fuligem, int max_marcas,
+                                          TextoFlutuante *textos, int max_textos,
+                                          bool *protocolo_cancelado, float dt) {
+    if (!anomalia) return;
+
+    anomalia->frame_atual = 0;
+    anomalia->estado_atual = SOLIDO;
+    anomalia->timer_agro = 0;
+    anomalia->timer_alerta = 0.0f;
+    anomalia->alerta_jogador_ativo = false;
+    anomalia->timer_resfriamento = 0;
+    anomalia->vel_x_arremesso = 0.0f;
+    anomalia->sendo_atraido_ima = false;
+
+    if (anomalia->boss_flash_timer > 0.0f) {
+        anomalia->boss_flash_timer -= dt;
+        if (anomalia->boss_flash_timer < 0.0f) anomalia->boss_flash_timer = 0.0f;
+    }
+
+    if (anomalia->boss_colapsando) {
+        anomalia->boss_colapso_timer -= dt;
+        if (anomalia->boss_colapso_timer < 0.0f) anomalia->boss_colapso_timer = 0.0f;
+
+        if (sala_atual == anomalia->sala_origem && particulas && max_particulas > 0) {
+            for (int i = 0; i < BOSS_ZERO_FRAGMENTOS; i++) {
+                float angulo = ((float)(rand() % 3600) / 3600.0f) * 2.0f * ALLEGRO_PI;
+                float raio = 16.0f + (float)(rand() % 26);
+                float px = anomalia->x + cosf(angulo) * raio;
+                float py = anomalia->y + sinf(angulo) * raio * 0.45f;
+                ALLEGRO_COLOR cor = al_map_rgb(150, 110, 190);
+                instanciar_particula_retangular(particulas, max_particulas, px, py,
+                                                cosf(angulo) * 0.4f, sinf(angulo) * 0.4f,
+                                                18.0f, PARTICULA_EXPLOSAO, cor, 3.0f, 3.0f);
+            }
+        }
+
+        if (anomalia->boss_colapso_timer <= 0.0f) {
+            anomalia->boss_colapsando = false;
+            anomalia->morto = true;
+            anomalia->vel_x_atual = 0.0f;
+            anomalia->vel_y = 0.0f;
+            anomalia->boss_exposto = false;
+            anomalia->boss_canalizando = false;
+            anomalia->boss_atordoado = false;
+            anomalia->boss_flash_timer = 0.0f;
+            anomalia->boss_ataque_atual = BOSS_ATAQUE_NENHUM;
+
+            if (anomalia->boss_porta_bloqueada) {
+                int porta = selecionar_fragmento_boss_zero(anomalia, BOSS_FRAG_PORTA);
+                if (porta >= 0) soltar_fragmento_boss_zero(anomalia, porta);
+                anomalia->boss_porta_bloqueada = false;
+            }
+
+            executar_explosao_quimica(anomalia, faxineiro, sala_atual,
+                                      particulas, max_particulas,
+                                      marcas_fuligem, max_marcas,
+                                      textos, max_textos);
+            instanciar_evaporacao_agua(particulas, max_particulas, anomalia, 24 + (rand() % 12));
+            instanciar_nuvem_radioativa_boss(particulas, max_particulas, anomalia->x, anomalia->y, 26 + (rand() % 10));
+            anomalia->ativo = false;
+            anomalia->boss_porta_bloqueada = false;
+            anomalia->boss_vitoria_timer = BOSS_ZERO_AVISO_SEG;
+            if (protocolo_cancelado) *protocolo_cancelado = true;
+        }
+        return;
+    }
+
+    if (!anomalia->ativo || anomalia->morto) return;
+
+    if (sala_atual == anomalia->sala_origem) {
+        if (anomalia->boss_entrada_estado == BOSS_ENTRADA_PENDENTE) {
+            anomalia->boss_entrada_estado = BOSS_ENTRADA_OBSERVANDO;
+            anomalia->boss_entrada_timer = 0.0f;
+        }
+
+        if (anomalia->boss_entrada_estado == BOSS_ENTRADA_OBSERVANDO) {
+            anomalia->boss_entrada_timer += dt;
+            if (anomalia->boss_entrada_timer >= BOSS_ZERO_ENTRADA_ESPERA_SEG) {
+                anomalia->boss_entrada_estado = BOSS_ENTRADA_ALERTA;
+                anomalia->boss_entrada_timer = 0.0f;
+            }
+        }
+
+        if (anomalia->boss_entrada_estado == BOSS_ENTRADA_ALERTA ||
+            anomalia->boss_entrada_estado == BOSS_ENTRADA_ARREMESSANDO) {
+            anomalia->alerta_jogador_ativo = true;
+            anomalia->timer_alerta = BOSS_ZERO_ALERTA_SEG;
+        }
+
+        if (anomalia->boss_entrada_estado == BOSS_ENTRADA_ALERTA) {
+            anomalia->boss_entrada_timer += dt;
+            if (anomalia->boss_entrada_timer >= BOSS_ZERO_ALERTA_SEG) {
+                int porta = selecionar_fragmento_boss_zero(anomalia, BOSS_FRAG_ORBITANDO);
+                if (porta >= 0) {
+                    float ox = 0.0f;
+                    float oy = 0.0f;
+                    obter_posicao_orbita_boss(anomalia, porta, &ox, &oy);
+                    anomalia->boss_fragmento_x[porta] = ox;
+                    anomalia->boss_fragmento_y[porta] = oy;
+                    anomalia->boss_fragmento_vx[porta] = 0.0f;
+                    anomalia->boss_fragmento_vy[porta] = 0.0f;
+                    anomalia->boss_fragmento_tempo[porta] = 0.0f;
+                    anomalia->boss_fragmento_estado[porta] = BOSS_FRAG_ARREMESSO_PORTA;
+                    anomalia->boss_fragmento_porta = porta;
+                    anomalia->boss_entrada_estado = BOSS_ENTRADA_ARREMESSANDO;
+                } else {
+                    anomalia->boss_porta_bloqueada = true;
+                    anomalia->boss_entrada_feita = true;
+                    anomalia->boss_entrada_estado = BOSS_ENTRADA_CONCLUIDA;
+                }
+                anomalia->boss_entrada_timer = 0.0f;
+            }
+        }
+    }
+
+    if (sala_atual == anomalia->sala_origem &&
+        anomalia->boss_entrada_estado != BOSS_ENTRADA_CONCLUIDA) {
+        atualizar_fragmentos_boss_zero(anomalia, faxineiro, plataformas, total_plat,
+                                       textos, max_textos, dt);
+        processar_projeteis_boss_zero(anomalia, faxineiro, sala_atual,
+                                      projeteis, max_proj,
+                                      particulas, max_particulas,
+                                      marcas_fuligem, max_marcas,
+                                      textos, max_textos);
+        return;
+    }
+
+    if (anomalia->boss_fase == 1 &&
+        anomalia->hp <= anomalia->hp_max * BOSS_ZERO_FASE2_HP_FRACAO) {
+        anomalia->boss_fase = 2;
+        anomalia->boss_fase2_tempo = 0.0f;
+        if (anomalia->temperatura < BOSS_ZERO_FASE2_TEMP_INICIAL) {
+            anomalia->temperatura = BOSS_ZERO_FASE2_TEMP_INICIAL;
+        }
+        anomalia->boss_ataque_atual = BOSS_ATAQUE_NENHUM;
+        anomalia->boss_ataque_seguinte = BOSS_ATAQUE_ALINHAMENTO;
+    anomalia->boss_intervalo_timer = BOSS_ZERO_INTERVALO_ATAQUE / boss_zero_fator_velocidade(anomalia);
+        anomalia->boss_ataque_timer = 0.0f;
+        anomalia->boss_canalizando = false;
+        anomalia->boss_exposto = false;
+        anomalia->boss_atordoado = false;
+        anomalia->boss_atordoado_timer = 0.0f;
+        anomalia->boss_alternar_ataque_fase2 = false;
+        if (anomalia->boss_fragmento_ataque >= 0 &&
+            anomalia->boss_fragmento_ataque < BOSS_ZERO_FRAGMENTOS &&
+            anomalia->boss_fragmento_ativo[anomalia->boss_fragmento_ataque]) {
+            int frag = anomalia->boss_fragmento_ataque;
+            if (anomalia->boss_fragmento_estado[frag] == BOSS_FRAG_GIRO ||
+                anomalia->boss_fragmento_estado[frag] == BOSS_FRAG_QUICANDO ||
+                anomalia->boss_fragmento_estado[frag] == BOSS_FRAG_TELEGUIADO) {
+                anomalia->boss_fragmento_estado[frag] = BOSS_FRAG_VOLTANDO;
+            }
+        }
+        anomalia->boss_fragmento_ataque = -1;
+        instanciar_nuvem_radioativa_boss(particulas, max_particulas, anomalia->x, anomalia->y,
+                                         28 + (rand() % 12));
+    }
+
+    atualizar_rampa_temperatura_fase2_boss_zero(anomalia, dt);
+
+    for (int i = 0; i < BOSS_ZERO_FRAGMENTOS; i++) {
+        anomalia->boss_fragmento_angulo[i] += 0.035f + ((anomalia->boss_fase == 2) ? 0.02f : 0.0f);
+    }
+
+    atualizar_fragmentos_boss_zero(anomalia, faxineiro, plataformas, total_plat,
+                                   textos, max_textos, dt);
+    processar_projeteis_boss_zero(anomalia, faxineiro, sala_atual,
+                                  projeteis, max_proj,
+                                  particulas, max_particulas,
+                                  marcas_fuligem, max_marcas,
+                                  textos, max_textos);
+    if (anomalia->boss_colapsando || !anomalia->ativo || anomalia->morto) return;
+
+    float jog_cx = faxineiro ? faxineiro->x : anomalia->x;
+    float jog_cy = faxineiro
+        ? ((faxineiro->y + (faxineiro->h * 0.5f)) - (faxineiro->body_h * 0.5f))
+        : anomalia->y;
+    float alvo_y = boss_zero_nivel_alvo(anomalia, faxineiro);
+    bool moveu = false;
+    anomalia->vel_x_atual = 0.0f;
+    anomalia->vel_y = 0.0f;
+
+    if (anomalia->boss_atordoado) {
+        anomalia->boss_atordoado_timer -= dt;
+        if (anomalia->boss_atordoado_timer <= 0.0f) {
+            anomalia->boss_atordoado_timer = 0.0f;
+            anomalia->boss_atordoado = false;
+        }
+    } else if (anomalia->boss_ataque_atual == BOSS_ATAQUE_NENHUM) {
+        if (anomalia->boss_intervalo_timer > 0.0f) {
+            anomalia->boss_intervalo_timer -= dt;
+        } else {
+            iniciar_ataque_boss_zero(anomalia, faxineiro);
+        }
+
+        if (anomalia->boss_ataque_atual == BOSS_ATAQUE_NENHUM &&
+            sala_atual == anomalia->sala_origem && faxineiro) {
+            float fator_vel = boss_zero_fator_velocidade(anomalia);
+            anomalia->boss_travessia_timer += dt;
+            if (anomalia->boss_travessia_timer >= BOSS_ZERO_TRAVESSIA_SEG) {
+                anomalia->boss_travessia_timer = 0.0f;
+                if (faxineiro) {
+                    float dx = jog_cx - anomalia->x;
+                    float dy = jog_cy - anomalia->y;
+                    float dist = sqrtf((dx * dx) + (dy * dy));
+                    if (dist > 0.001f) {
+                        anomalia->vel_x_atual = (dx / dist) * BOSS_ZERO_FASE2_VEL * fator_vel * 1.8f;
+                        anomalia->vel_y = (dy / dist) * BOSS_ZERO_FASE2_VEL * fator_vel * 1.8f;
+                        anomalia->x += anomalia->vel_x_atual;
+                        anomalia->y += anomalia->vel_y;
+                        moveu = true;
+                    }
+                }
+            }
+
+            if (anomalia->boss_fase == 2) {
+                float vel = BOSS_ZERO_FASE2_VEL * fator_vel;
+                float alvo_x = jog_cx + anomalia->boss_zigzag_direcao * BOSS_ZERO_ZIGZAG_AMPLITUDE;
+                if (fabsf(anomalia->x - alvo_x) < 6.0f ||
+                    anomalia->x <= anomalia->w * 0.5f + 2.0f ||
+                    anomalia->x >= (float)LARGURA_MAPA - anomalia->w * 0.5f - 2.0f) {
+                    anomalia->boss_zigzag_direcao *= -1.0f;
+                    alvo_x = jog_cx + anomalia->boss_zigzag_direcao * BOSS_ZERO_ZIGZAG_AMPLITUDE;
+                }
+                anomalia->boss_zigzag_timer += dt;
+                if (fabsf(alvo_x - anomalia->x) > 2.0f) {
+                    anomalia->vel_x_atual = (alvo_x > anomalia->x) ? vel : -vel;
+                    anomalia->x += anomalia->vel_x_atual;
+                    moveu = true;
+                }
+                if (fabsf(jog_cx - anomalia->x) < BOSS_ZERO_DISTANCIA_MINIMA * 0.6f) {
+                    anomalia->x += (jog_cx > anomalia->x) ? -vel : vel;
+                    moveu = true;
+                }
+                if (fabsf(alvo_y - anomalia->y) > 1.0f) {
+                    anomalia->vel_y = (alvo_y > anomalia->y) ? vel * 0.75f : -vel * 0.75f;
+                    anomalia->y += anomalia->vel_y;
+                    moveu = true;
+                }
+            } else {
+                float vel = faxineiro->velocidade * BOSS_ZERO_PERSEGUICAO_FATOR * fator_vel;
+                float dx = jog_cx - anomalia->x;
+                float dy = jog_cy - anomalia->y;
+                float distancia = sqrtf((dx * dx) + (dy * dy));
+                if (distancia > BOSS_ZERO_DISTANCIA_MINIMA - BOSS_ZERO_DISTANCIA_TOLERANCIA) {
+                    anomalia->vel_x_atual = (dx > 0.0f) ? vel : -vel;
+                    anomalia->x += anomalia->vel_x_atual;
+                    moveu = true;
+                }
+                if (fabsf(alvo_y - anomalia->y) > 1.0f) {
+                    anomalia->vel_y = (alvo_y > anomalia->y) ? vel * 0.75f : -vel * 0.75f;
+                    anomalia->y += anomalia->vel_y;
+                    moveu = true;
+                }
+                recuar_boss_zero_limite_radiacao(anomalia, faxineiro,
+                                                 faxineiro->velocidade * BOSS_ZERO_RECUO_FATOR * fator_vel,
+                                                 &moveu);
+            }
+        }
+
+        if (moveu) {
+            anomalia->direcao_atual = (anomalia->vel_x_atual > 0.0f) ? DIR_DIREITA : DIR_ESQUERDA;
+        }
+    } else if (anomalia->boss_ataque_atual == BOSS_ATAQUE_GIRO) {
+        anomalia->boss_ataque_timer -= dt;
+        if (anomalia->boss_ataque_timer <= 0.0f) {
+            anomalia->boss_ataque_atual = BOSS_ATAQUE_INVESTIDA;
+            anomalia->boss_investida_timer = BOSS_ZERO_INVESTIDA_MAX_SEG;
+            anomalia->boss_canalizando = false;
+        }
+        moveu = true;
+    } else if (anomalia->boss_ataque_atual == BOSS_ATAQUE_INVESTIDA) {
+        float vel = BOSS_ZERO_INVESTIDA_VEL;
+        anomalia->vel_x_atual = anomalia->boss_investida_dx * vel;
+        anomalia->vel_y = anomalia->boss_investida_dy * vel;
+        anomalia->x += anomalia->vel_x_atual;
+        anomalia->y += anomalia->vel_y;
+        anomalia->boss_investida_timer -= dt;
+        moveu = true;
+
+        if (faxineiro && !faxineiro->morreu &&
+            fabsf(anomalia->x - faxineiro->x) <= (anomalia->w * 0.5f) + (faxineiro->w * 0.5f) &&
+            fabsf(anomalia->y - ((faxineiro->y + (faxineiro->h * 0.5f)) - (faxineiro->body_h * 0.5f))) <=
+                (anomalia->h * 0.5f) + (faxineiro->body_h * 0.5f)) {
+            aplicar_dano_jogador_boss_zero(faxineiro, BOSS_ZERO_DANO_INVESTIDA, textos, max_textos);
+        }
+
+        float min_x = anomalia->w * 0.5f;
+        float max_x = (float)LARGURA_MAPA - (anomalia->w * 0.5f);
+        if (anomalia->boss_investida_timer <= 0.0f ||
+            anomalia->x <= min_x || anomalia->x >= max_x ||
+            anomalia->y <= BOSS_ZERO_NIVEL_PLAT3_Y - BOSS_ZERO_FLUTUACAO ||
+            anomalia->y >= BOSS_ZERO_Y_BASE + BOSS_ZERO_FLUTUACAO) {
+            finalizar_ataque_boss_zero(anomalia, BOSS_ATAQUE_QUICANDO);
+        }
+    } else if (anomalia->boss_ataque_atual == BOSS_ATAQUE_QUICANDO) {
+        anomalia->boss_exposto = true;
+        anomalia->boss_ataque_timer -= dt;
+        if (selecionar_fragmento_boss_zero(anomalia, BOSS_FRAG_QUICANDO) < 0 ||
+            anomalia->boss_ataque_timer <= 0.0f) {
+            finalizar_ataque_boss_zero(anomalia, anomalia->boss_fase == 2
+                                       ? BOSS_ATAQUE_ALINHAMENTO : BOSS_ATAQUE_TELEGUIADO);
+        }
+    } else if (anomalia->boss_ataque_atual == BOSS_ATAQUE_TELEGUIADO) {
+        anomalia->boss_exposto = true;
+        anomalia->boss_ataque_timer -= dt;
+        if (selecionar_fragmento_boss_zero(anomalia, BOSS_FRAG_TELEGUIADO) < 0 ||
+            anomalia->boss_ataque_timer <= 0.0f) {
+            finalizar_ataque_boss_zero(anomalia, BOSS_ATAQUE_GIRO);
+        }
+    } else if (anomalia->boss_ataque_atual == BOSS_ATAQUE_ALINHAMENTO) {
+        float vel = BOSS_ZERO_FASE2_VEL;
+        if (fabsf(alvo_y - anomalia->y) > 3.0f) {
+            anomalia->vel_y = (alvo_y > anomalia->y) ? vel : -vel;
+            anomalia->y += anomalia->vel_y;
+            moveu = true;
+        } else {
+            float dx = jog_cx - anomalia->x;
+            if (fabsf(dx) > BOSS_ZERO_DISTANCIA_MINIMA) {
+                anomalia->vel_x_atual = (dx > 0.0f) ? vel * 0.5f : -vel * 0.5f;
+                anomalia->x += anomalia->vel_x_atual;
+                moveu = true;
+            }
+            anomalia->boss_canalizando = true;
+            anomalia->boss_ataque_timer += dt;
+            if (anomalia->boss_ataque_timer >= BOSS_ZERO_CANALIZACAO_SEG) {
+                anomalia->boss_canalizando = false;
+                anomalia->boss_ataque_atual = BOSS_ATAQUE_INVESTIDA_RAPIDA;
+                definir_vetor_investida_boss_zero(anomalia, faxineiro);
+            }
+        }
+    } else if (anomalia->boss_ataque_atual == BOSS_ATAQUE_INVESTIDA_RAPIDA) {
+        float vel = BOSS_ZERO_INVESTIDA_FASE2_VEL;
+        anomalia->vel_x_atual = anomalia->boss_investida_dx * vel;
+        anomalia->vel_y = anomalia->boss_investida_dy * vel;
+        anomalia->x += anomalia->vel_x_atual;
+        anomalia->y += anomalia->vel_y;
+        anomalia->boss_investida_timer -= dt;
+        moveu = true;
+
+        if (faxineiro && !faxineiro->morreu &&
+            fabsf(anomalia->x - faxineiro->x) <= (anomalia->w * 0.5f) + (faxineiro->w * 0.5f) &&
+            fabsf(anomalia->y - ((faxineiro->y + (faxineiro->h * 0.5f)) - (faxineiro->body_h * 0.5f))) <=
+                (anomalia->h * 0.5f) + (faxineiro->body_h * 0.5f)) {
+            aplicar_dano_jogador_boss_zero(faxineiro, BOSS_ZERO_DANO_INVESTIDA, textos, max_textos);
+        }
+
+        float min_x = anomalia->w * 0.5f;
+        float max_x = (float)LARGURA_MAPA - (anomalia->w * 0.5f);
+        if (anomalia->x <= min_x || anomalia->x >= max_x) {
+            anomalia->x = (anomalia->x <= min_x) ? min_x : max_x;
+            anomalia->boss_atordoado = true;
+            anomalia->boss_atordoado_timer = BOSS_ZERO_ATORDOADO_SEG;
+            finalizar_ataque_boss_zero(anomalia, anomalia->boss_alternar_ataque_fase2
+                                       ? BOSS_ATAQUE_QUICANDO : BOSS_ATAQUE_ALINHAMENTO);
+            anomalia->boss_alternar_ataque_fase2 = !anomalia->boss_alternar_ataque_fase2;
+        } else if (anomalia->boss_investida_timer <= 0.0f ||
+                   anomalia->y <= BOSS_ZERO_NIVEL_PLAT3_Y - BOSS_ZERO_FLUTUACAO ||
+                   anomalia->y >= BOSS_ZERO_Y_BASE + BOSS_ZERO_FLUTUACAO) {
+            finalizar_ataque_boss_zero(anomalia, anomalia->boss_alternar_ataque_fase2
+                                       ? BOSS_ATAQUE_QUICANDO : BOSS_ATAQUE_ALINHAMENTO);
+            anomalia->boss_alternar_ataque_fase2 = !anomalia->boss_alternar_ataque_fase2;
+        }
+    }
+
+    float min_x = anomalia->w * 0.5f;
+    float max_x = (float)LARGURA_MAPA - (anomalia->w * 0.5f);
+    if (anomalia->x < min_x) anomalia->x = min_x;
+    if (anomalia->x > max_x) anomalia->x = max_x;
+    if (anomalia->y > BOSS_ZERO_Y_BASE) anomalia->y = BOSS_ZERO_Y_BASE;
+    if (anomalia->y < BOSS_ZERO_NIVEL_PLAT3_Y - BOSS_ZERO_FLUTUACAO) {
+        anomalia->y = BOSS_ZERO_NIVEL_PLAT3_Y - BOSS_ZERO_FLUTUACAO;
+    }
+
+    if (moveu && anomalia->boss_ataque_atual == BOSS_ATAQUE_NENHUM) {
+        anomalia->boss_timer_trilha -= dt;
+        if (anomalia->boss_timer_trilha <= 0.0f) {
+            float intervalo = (anomalia->boss_fase == 2)
+                ? BOSS_ZERO_TRAILHA_FASE2_INTERVALO : BOSS_ZERO_TRAILHA_INTERVALO;
+            int quantidade = (anomalia->boss_fase == 2) ? 4 : 2;
+            anomalia->boss_timer_trilha = intervalo;
+            instanciar_nuvem_radioativa_boss(particulas, max_particulas,
+                                             anomalia->x, anomalia->y, quantidade);
+        }
+    } else {
+        anomalia->boss_timer_trilha = 0.0f;
+    }
+
+    anomalia->tempo_animacao++;
+    if (anomalia->tempo_animacao >= 30) {
+        anomalia->tempo_animacao = 0;
+        anomalia->frame_animacao = 1 - anomalia->frame_animacao;
+    }
+}
+
 int g_ticks_hover_itens = 0;
 
 void atualizar_particulas(Particula *particulas, int max_particulas) {
@@ -424,7 +1552,7 @@ void atualizar_inimigo(Inimigo *anomalia, Jogador *faxineiro,
                         Particula *particulas, int max_particulas,
                         MarcaFuligem *marcas_fuligem, int max_marcas,
                         TextoFlutuante *textos, int max_textos,
-                        bool *puzzle_eletrica_resolvido) {
+                        bool *puzzle_eletrica_resolvido, bool *protocolo_cancelado) {
 
     if (!anomalia->ativo) {
         return;
@@ -466,6 +1594,18 @@ void atualizar_inimigo(Inimigo *anomalia, Jogador *faxineiro,
     }
 
     float dt = 1.0f / (float)FPS;
+
+    if (anomalia->tipo_grupo_gameplay == GRUPO_GP_BOSS_ZERO) {
+        atualizar_boss_elemento_zero(anomalia, faxineiro, sala_atual,
+                                     plataformas, total_plat,
+                                     projeteis, max_proj,
+                                     particulas, max_particulas,
+                                     marcas_fuligem, max_marcas,
+                                     textos, max_textos,
+                                     protocolo_cancelado, dt);
+        return;
+    }
+
     bool eh_instavel_decaimento = (anomalia->tipo_grupo_gameplay == GRUPO_GP_INSTAVEL_DECAIMENTO) ||
                                   (strcmp(dados_anomalia.grupo_gameplay, "Instavel_Decaimento_Nuclear") == 0);
 
@@ -1018,8 +2158,8 @@ void atualizar_inimigo(Inimigo *anomalia, Jogador *faxineiro,
         }
     } else if (permite_calor_soprador) {
         anomalia->temperatura += (100.0f / (float)FPS);
-        if (anomalia->temperatura > 1500.0f) {
-            anomalia->temperatura = 1500.0f;
+        if (anomalia->temperatura > 800.0f) {
+            anomalia->temperatura = 800.0f;
         }
     } else if (permite_calor_jogador && anomalia->temperatura < TEMP_JOGADOR) {
         anomalia->temperatura += 1.0f * dt;
