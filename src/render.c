@@ -1,5 +1,51 @@
 #include "render.h"
 
+static ALLEGRO_BITMAP *g_sprite_capsula_nuclear = NULL;
+
+void render_definir_sprite_capsula_nuclear(ALLEGRO_BITMAP *sprite) {
+    g_sprite_capsula_nuclear = sprite;
+}
+
+typedef struct {
+    ALLEGRO_TRANSFORM transform;
+    int op;
+    int src;
+    int dst;
+    ALLEGRO_COLOR cor_blend;
+    int clip_x1;
+    int clip_y1;
+    int clip_x2;
+    int clip_y2;
+} EstadoDesenho;
+
+static void salvar_estado_desenho(EstadoDesenho *estado) {
+    al_copy_transform(&estado->transform, al_get_current_transform());
+    al_get_blender(&estado->op, &estado->src, &estado->dst);
+    estado->cor_blend = al_get_blend_color();
+    al_get_clipping_rectangle(&estado->clip_x1, &estado->clip_y1, &estado->clip_x2, &estado->clip_y2);
+}
+
+static void restaurar_estado_desenho(const EstadoDesenho *estado) {
+    al_set_clipping_rectangle(estado->clip_x1, estado->clip_y1, estado->clip_x2, estado->clip_y2);
+    al_set_blend_color(estado->cor_blend);
+    al_set_blender(estado->op, estado->src, estado->dst);
+    al_use_transform(&estado->transform);
+}
+
+static void usar_blender_padrao(void) {
+    al_set_blender(ALLEGRO_ADD, ALLEGRO_ALPHA, ALLEGRO_INVERSE_ALPHA);
+}
+
+static void usar_blender_aditivo(void) {
+    al_set_blender(ALLEGRO_ADD, ALLEGRO_ALPHA, ALLEGRO_ONE);
+}
+
+static ALLEGRO_COLOR aplicar_alpha_cor(ALLEGRO_COLOR cor, unsigned char alpha) {
+    unsigned char r, g, b;
+    al_unmap_rgb(cor, &r, &g, &b);
+    return al_map_rgba(r, g, b, alpha);
+}
+
 static const char *obter_nome_sala(int sala) {
     static const char *nomes[MAX_SALAS] = {
         "Limpeza (Andar 4)",
@@ -100,9 +146,10 @@ ALLEGRO_COLOR obter_cor_temperatura(float temp) {
     return cor_borda;
 }
 
-void desenhar_sprite_quente(ALLEGRO_BITMAP *sprite, float centro_x, float centro_y, float larg_fallback, float alt_fallback, int flags, float temp, int frame_atual, ALLEGRO_COLOR cor_elemento) {
+void desenhar_sprite_quente(ALLEGRO_BITMAP *sprite, float centro_x, float centro_y, float larg_fallback, float alt_fallback, int flags, float temp, int frame_atual, ALLEGRO_COLOR cor_elemento, unsigned char alpha) {
     ALLEGRO_COLOR cor_borda, cor_centro;
     obter_cores_temperatura(temp, &cor_borda, &cor_centro);
+    float fator_alpha = (float)alpha / 255.0f;
 
     unsigned char er, eg, eb;
     al_unmap_rgb(cor_elemento, &er, &eg, &eb);
@@ -113,15 +160,15 @@ void desenhar_sprite_quente(ALLEGRO_BITMAP *sprite, float centro_x, float centro
     // Combina o tint RGB do elemento com a incandescência térmica acima de 400 °C
     ALLEGRO_COLOR tint_base;
     if (temp < 400.0f) {
-        tint_base = al_map_rgb(er, eg, eb);
+        tint_base = al_map_rgba(er, eg, eb, alpha);
     } else if (temp < 700.0f) {
         float ratio_inc = (temp - 400.0f) / 300.0f;
         unsigned char r_mix = clamp_canal_rgb(lerp_float((float)er, (float)br, ratio_inc));
         unsigned char g_mix = clamp_canal_rgb(lerp_float((float)eg, (float)bg, ratio_inc));
         unsigned char b_mix = clamp_canal_rgb(lerp_float((float)eb, (float)bb, ratio_inc));
-        tint_base = al_map_rgb(r_mix, g_mix, b_mix);
+        tint_base = al_map_rgba(r_mix, g_mix, b_mix, alpha);
     } else {
-        tint_base = cor_borda;
+        tint_base = aplicar_alpha_cor(cor_borda, alpha);
     }
 
     float alpha_aura = 0.0f;
@@ -148,8 +195,8 @@ void desenhar_sprite_quente(ALLEGRO_BITMAP *sprite, float centro_x, float centro
     float g_centro_f = (float)cg / 255.0f;
     float b_centro_f = (float)cb / 255.0f;
 
-    ALLEGRO_COLOR tint_aura = al_map_rgba_f(r_borda_f, g_borda_f, b_borda_f, alpha_aura);
-    ALLEGRO_COLOR tint_nucleo = al_map_rgba_f(r_centro_f, g_centro_f, b_centro_f, alpha_centro);
+    ALLEGRO_COLOR tint_aura = al_map_rgba_f(r_borda_f, g_borda_f, b_borda_f, alpha_aura * fator_alpha);
+    ALLEGRO_COLOR tint_nucleo = al_map_rgba_f(r_centro_f, g_centro_f, b_centro_f, alpha_centro * fator_alpha);
 
     const float offsets_x[4] = { -3.0f,  3.0f,  0.0f,  0.0f };
     const float offsets_y[4] = {  0.0f,  0.0f, -3.0f,  3.0f };
@@ -164,9 +211,9 @@ void desenhar_sprite_quente(ALLEGRO_BITMAP *sprite, float centro_x, float centro
         al_draw_tinted_bitmap(sprite, tint_base, base_x, base_y, flags);
 
         if (temp >= 400.0f) {
-            int op_ant, src_ant, dst_ant;
-            al_get_blender(&op_ant, &src_ant, &dst_ant);
-            al_set_blender(ALLEGRO_ADD, ALLEGRO_ALPHA, ALLEGRO_ONE);
+            EstadoDesenho estado;
+            salvar_estado_desenho(&estado);
+            usar_blender_aditivo();
 
             // Passo 2 (Aura/Offsets): 4 offsets no modo ALLEGRO_ADD usando cor_borda com opacidade alpha_aura
             for (int i = 0; i < 4; i++) {
@@ -176,15 +223,16 @@ void desenhar_sprite_quente(ALLEGRO_BITMAP *sprite, float centro_x, float centro
             // Passo 3 (Núcleo): Sprite centralizado 1 vez no modo ALLEGRO_ADD usando cor_centro com opacidade alpha_centro
             al_draw_tinted_bitmap(sprite, tint_nucleo, base_x, base_y, flags);
 
-            al_set_blender(op_ant, src_ant, dst_ant);
+            restaurar_estado_desenho(&estado);
         }
     } else {
         ALLEGRO_COLOR cor_base = tint_base;
         if (temp < 400.0f) {
             float fator_estagio = 1.0f - ((float)frame_atual * 0.08f);
-            cor_base = al_map_rgb(clamp_canal_rgb((float)er * fator_estagio),
-                                  clamp_canal_rgb((float)eg * fator_estagio),
-                                  clamp_canal_rgb((float)eb * fator_estagio));
+            cor_base = al_map_rgba(clamp_canal_rgb((float)er * fator_estagio),
+                                   clamp_canal_rgb((float)eg * fator_estagio),
+                                   clamp_canal_rgb((float)eb * fator_estagio),
+                                   alpha);
         }
 
         float x1 = centro_x - larg_fallback / 2.0f;
@@ -196,9 +244,9 @@ void desenhar_sprite_quente(ALLEGRO_BITMAP *sprite, float centro_x, float centro
         al_draw_filled_rectangle(x1, y1, x2, y2, cor_base);
 
         if (temp >= 400.0f) {
-            int op_ant, src_ant, dst_ant;
-            al_get_blender(&op_ant, &src_ant, &dst_ant);
-            al_set_blender(ALLEGRO_ADD, ALLEGRO_ALPHA, ALLEGRO_ONE);
+            EstadoDesenho estado;
+            salvar_estado_desenho(&estado);
+            usar_blender_aditivo();
 
             // Passo 2 (Aura/Offsets)
             for (int i = 0; i < 4; i++) {
@@ -209,13 +257,23 @@ void desenhar_sprite_quente(ALLEGRO_BITMAP *sprite, float centro_x, float centro
             // Passo 3 (Núcleo)
             al_draw_filled_rectangle(x1, y1, x2, y2, tint_nucleo);
 
-            al_set_blender(op_ant, src_ant, dst_ant);
+            restaurar_estado_desenho(&estado);
         }
     }
 }
 
-void desenhar_olhos_inimigo(const Inimigo *anomalia, ALLEGRO_COLOR cor_elemento) {
+void desenhar_olhos_inimigo(const Inimigo *anomalia, ALLEGRO_COLOR cor_elemento, unsigned char alpha) {
     if (!anomalia || !anomalia->ativo) return;
+
+    unsigned char alpha_olhos = inimigo_preso_laboratorio(anomalia)
+        ? (unsigned char)LAB_OLHOS_ALPHA
+        : alpha;
+    EstadoDesenho estado;
+    salvar_estado_desenho(&estado);
+    usar_blender_padrao();
+
+    ALLEGRO_COLOR cor_olho = aplicar_alpha_cor(cor_elemento, alpha_olhos);
+    ALLEGRO_COLOR cor_pupila = al_map_rgba(20, 20, 20, alpha_olhos);
 
     int estagio = anomalia->frame_atual;
     if (estagio < 0) estagio = 0;
@@ -230,6 +288,9 @@ void desenhar_olhos_inimigo(const Inimigo *anomalia, ALLEGRO_COLOR cor_elemento)
     if (!anomalia->morto && anomalia->frame_animacao == 1) {
         olho_y += 1.0f;
     }
+    if (anomalia->tipo_grupo_gameplay == GRUPO_GP_GAS) {
+        olho_y -= 4.0f;
+    }
 
     float olho1_x, olho2_x;
     if (anomalia->direcao_atual == DIR_ESQUERDA) {
@@ -242,25 +303,27 @@ void desenhar_olhos_inimigo(const Inimigo *anomalia, ALLEGRO_COLOR cor_elemento)
 
     ALLEGRO_BITMAP *spr_olho = anomalia->morto ? anomalia->sprite_olho_m : anomalia->sprite_olho;
     if (spr_olho != NULL) {
-        al_draw_tinted_bitmap(spr_olho, cor_elemento, olho1_x, olho_y, 0);
-        al_draw_tinted_bitmap(spr_olho, cor_elemento, olho2_x, olho_y, 0);
+        al_draw_tinted_bitmap(spr_olho, cor_olho, olho1_x, olho_y, 0);
+        al_draw_tinted_bitmap(spr_olho, cor_olho, olho2_x, olho_y, 0);
     } else {
         // Fallback geométrico em pixel-art para o par de olhos (3x3 px)
         float xs[2] = { olho1_x, olho2_x };
         for (int i = 0; i < 2; i++) {
             float ox = xs[i];
             if (anomalia->morto) {
-                al_draw_filled_rectangle(ox,        olho_y,        ox + 1.0f, olho_y + 1.0f, cor_elemento);
-                al_draw_filled_rectangle(ox + 2.0f, olho_y,        ox + 3.0f, olho_y + 1.0f, cor_elemento);
-                al_draw_filled_rectangle(ox + 1.0f, olho_y + 1.0f, ox + 2.0f, olho_y + 2.0f, cor_elemento);
-                al_draw_filled_rectangle(ox,        olho_y + 2.0f, ox + 1.0f, olho_y + 3.0f, cor_elemento);
-                al_draw_filled_rectangle(ox + 2.0f, olho_y + 2.0f, ox + 3.0f, olho_y + 3.0f, cor_elemento);
+                al_draw_filled_rectangle(ox,        olho_y,        ox + 1.0f, olho_y + 1.0f, cor_olho);
+                al_draw_filled_rectangle(ox + 2.0f, olho_y,        ox + 3.0f, olho_y + 1.0f, cor_olho);
+                al_draw_filled_rectangle(ox + 1.0f, olho_y + 1.0f, ox + 2.0f, olho_y + 2.0f, cor_olho);
+                al_draw_filled_rectangle(ox,        olho_y + 2.0f, ox + 1.0f, olho_y + 3.0f, cor_olho);
+                al_draw_filled_rectangle(ox + 2.0f, olho_y + 2.0f, ox + 3.0f, olho_y + 3.0f, cor_olho);
             } else {
-                al_draw_filled_rectangle(ox, olho_y, ox + 3.0f, olho_y + 3.0f, cor_elemento);
-                al_draw_filled_rectangle(ox + 1.0f, olho_y + 1.0f, ox + 2.0f, olho_y + 2.0f, al_map_rgb(20, 20, 20));
+                al_draw_filled_rectangle(ox, olho_y, ox + 3.0f, olho_y + 3.0f, cor_olho);
+                al_draw_filled_rectangle(ox + 1.0f, olho_y + 1.0f, ox + 2.0f, olho_y + 2.0f, cor_pupila);
             }
         }
     }
+
+    restaurar_estado_desenho(&estado);
 }
 
 void desenhar_marcas_fuligem(const MarcaFuligem *marcas, int max_marcas, int sala_atual) {
@@ -299,8 +362,8 @@ void desenhar_particulas(Particula *particulas, int max_particulas) {
         if (ratio_vida < 0.0f) ratio_vida = 0.0f;
         if (ratio_vida > 1.0f) ratio_vida = 1.0f;
 
-        unsigned char r, g, b;
-        al_unmap_rgb(particulas[i].cor, &r, &g, &b);
+        unsigned char r, g, b, a;
+        al_unmap_rgba(particulas[i].cor, &r, &g, &b, &a);
 
         if (particulas[i].tipo == PARTICULA_GOTA) {
             unsigned char alpha_gota = clamp_canal_rgb(ratio_vida * 230.0f);
@@ -332,7 +395,7 @@ void desenhar_particulas(Particula *particulas, int max_particulas) {
             al_draw_filled_rectangle(particulas[i].x - pw * 0.5f, particulas[i].y - ph * 0.5f,
                                      particulas[i].x + pw * 0.5f, particulas[i].y + ph * 0.5f, cor_exp);
         } else if (particulas[i].tipo == PARTICULA_CHOQUE) {
-            unsigned char alpha_chk = clamp_canal_rgb(ratio_vida * 255.0f);
+            unsigned char alpha_chk = clamp_canal_rgb(ratio_vida * (float)a);
             ALLEGRO_COLOR cor_chk = al_map_rgba(r, g, b, alpha_chk);
             float pw = (particulas[i].largura > 0.0f) ? particulas[i].largura : particulas[i].tamanho;
             float ph = (particulas[i].altura > 0.0f) ? particulas[i].altura : particulas[i].tamanho;
@@ -648,10 +711,19 @@ static void desenhar_pote_radioativo_instavel(float cx, float base_y, float esca
 
 void desenhar_visor_scanner(int modo_scanner, float tempo_scan, int elemento_foco_id,
                             const bool *elemento_descoberto, const Inimigo *anomalia,
-                            ALLEGRO_FONT *fonte) {
+                            ALLEGRO_FONT *fonte, const GameSprites *sprites) {
     if (modo_scanner == SCANNER_FECHADO) return;
 
-    ALLEGRO_TRANSFORM trans_ui = *al_get_current_transform();
+    EstadoDesenho estado;
+    salvar_estado_desenho(&estado);
+
+    ALLEGRO_TRANSFORM trans_ui;
+    al_identity_transform(&trans_ui);
+    al_scale_transform(&trans_ui, (float)LARGURA_JANELA / LARGURA_MAPA, (float)ALTURA_JANELA / ALTURA_MAPA);
+    al_use_transform(&trans_ui);
+    al_reset_clipping_rectangle();
+    usar_blender_padrao();
+
     ALLEGRO_TRANSFORM trans_texto;
     al_identity_transform(&trans_texto);
     al_scale_transform(&trans_texto, 0.5f, 0.5f);
@@ -726,25 +798,30 @@ void desenhar_visor_scanner(int modo_scanner, float tempo_scan, int elemento_foc
         al_draw_filled_rectangle(box_x, box_y, box_x + box_w, box_y + box_h, al_map_rgba_f(0.05f, 0.1f, 0.08f, 0.7f));
         al_draw_rectangle(box_x, box_y, box_x + box_w, box_y + box_h, al_map_rgba_f(0.3f, 0.7f, 0.5f, 0.6f), 1.0f);
 
-        if (anomalia && elemento_foco_id > 0 && elemento_foco_id <= MAX_ELEMENTOS && anomalia->sprites_normal[0] != NULL) {
+        if (elemento_foco_id > 0 && elemento_foco_id <= MAX_ELEMENTOS &&
+            (tabela_periodica[elemento_foco_id].tipo_grupo_gameplay == GRUPO_GP_INSTAVEL_DECAIMENTO ||
+             (anomalia != NULL && anomalia->sprites_normal[0] != NULL))) {
             DadosElemento elem_prev = tabela_periodica[elemento_foco_id];
             if (elem_prev.tipo_grupo_gameplay == GRUPO_GP_INSTAVEL_DECAIMENTO) {
                 float cx_pote = box_x + (box_w * 0.5f);
-                float by_pote = box_y + box_h - 3.0f;
+                float by_pote = box_y + box_h - 4.0f;
                 if (modo_scanner == SCANNER_ESCANEANDO) {
-                    al_draw_filled_rectangle(cx_pote - 5.0f, by_pote - 14.0f, cx_pote + 5.0f, by_pote, al_map_rgba_f(0.0f, 0.0f, 0.0f, 1.0f));
+                    al_draw_filled_rectangle(cx_pote - 6.0f, by_pote - 12.0f, cx_pote + 6.0f, by_pote, al_map_rgba_f(0.0f, 0.0f, 0.0f, 1.0f));
                 } else {
                     float frac_sim = 1.0f - (fmodf((float)al_get_time(), 10.0f) / 10.0f);
-                    desenhar_pote_radioativo_instavel(cx_pote, by_pote, 0.6f, &elem_prev, frac_sim, false);
+                    desenhar_pote_radioativo_instavel(cx_pote, by_pote, 1.2f, &elem_prev, frac_sim, false);
                 }
             } else {
                 int estagio_prev = 0;
-                if (elem_prev.ponto_fusao >= TEMP_INDETERMINADA) {
+                if (elem_prev.ponto_fusao >= TEMP_INDETERMINADA_CSV) {
                     estagio_prev = 0;
                 } else if (elem_prev.tipo_grupo_gameplay == GRUPO_GP_GAS || elem_prev.tipo_grupo_gameplay == GRUPO_GP_LIQUIDO || elem_prev.ponto_fusao <= 20.0f) {
                     estagio_prev = 4;
                 }
                 ALLEGRO_BITMAP *spr = anomalia->sprites_normal[estagio_prev] ? anomalia->sprites_normal[estagio_prev] : anomalia->sprites_normal[0];
+                if (elem_prev.tipo_grupo_gameplay == GRUPO_GP_GAS && sprites && sprites->sprite_gasoso_normal) {
+                    spr = sprites->sprite_gasoso_normal;
+                }
                 const float offsets_olho_y[5] = { 11.0f, 13.0f, 15.0f, 18.0f, 22.0f };
                 float sw = (float)al_get_bitmap_width(spr);
                 float sh = (float)al_get_bitmap_height(spr);
@@ -837,8 +914,16 @@ void desenhar_visor_scanner(int modo_scanner, float tempo_scan, int elemento_foc
                 al_draw_textf(fonte, cor_texto, tx, ty + (3.0f * lh), 0, "Categoria:    %s", elem.categoria);
                 al_draw_textf(fonte, cor_texto, tx, ty + (4.0f * lh), 0, "Magnetico:    %s", elem.magnetico ? "Sim" : "Nao");
                 al_draw_textf(fonte, cor_texto, tx, ty + (5.0f * lh), 0, "Radioativo:   %s", elem.radioativo ? "Sim" : "Nao");
-                al_draw_textf(fonte, cor_texto, tx, ty + (6.0f * lh), 0, "P. Fusao:     %.1f C", elem.ponto_fusao);
-                al_draw_textf(fonte, cor_texto, tx, ty + (7.0f * lh), 0, "P. Ebulicao:  %.1f C", elem.ponto_ebulicao);
+                if (elem.ponto_fusao >= TEMP_INDETERMINADA_CSV) {
+                    al_draw_text(fonte, cor_texto, tx, ty + (6.0f * lh), 0, "P. Fusao:     Indeterminado");
+                } else {
+                    al_draw_textf(fonte, cor_texto, tx, ty + (6.0f * lh), 0, "P. Fusao:     %.1f C", elem.ponto_fusao);
+                }
+                if (elem.ponto_ebulicao >= TEMP_INDETERMINADA_CSV) {
+                    al_draw_text(fonte, cor_texto, tx, ty + (7.0f * lh), 0, "P. Ebulicao:  Indeterminado");
+                } else {
+                    al_draw_textf(fonte, cor_texto, tx, ty + (7.0f * lh), 0, "P. Ebulicao:  %.1f C", elem.ponto_ebulicao);
+                }
                 al_draw_textf(fonte, cor_texto, tx, ty + (8.0f * lh), 0, "Reacao Agua:  %s", elem.reacao_agua);
             }
         }
@@ -879,32 +964,33 @@ void desenhar_visor_scanner(int modo_scanner, float tempo_scan, int elemento_foc
             al_draw_rounded_rectangle(item_x, item_y, item_x + item_w, item_y + item_h, 2.0f, 2.0f, al_map_rgba_f(0.3f, 0.8f, 0.5f, 0.75f), 1.0f);
 
             // Miniatura
-            if (anomalia && anomalia->sprites_normal[0] != NULL) {
-                if (tabela_periodica[i].tipo_grupo_gameplay == GRUPO_GP_INSTAVEL_DECAIMENTO) {
-                    float frac_sim = 1.0f - (fmodf((float)al_get_time(), 10.0f) / 10.0f);
-                    desenhar_pote_radioativo_instavel(item_x + 8.5f, item_y + 12.5f, 0.42f, &tabela_periodica[i], frac_sim, false);
-                } else {
-                    int estagio_thumb = 0;
-                    if (tabela_periodica[i].ponto_fusao >= TEMP_INDETERMINADA) {
-                        estagio_thumb = 0;
-                    } else if (tabela_periodica[i].tipo_grupo_gameplay == GRUPO_GP_GAS || tabela_periodica[i].tipo_grupo_gameplay == GRUPO_GP_LIQUIDO || tabela_periodica[i].ponto_fusao <= 20.0f) {
-                        estagio_thumb = 4;
-                    }
-                    ALLEGRO_BITMAP *spr_thumb = anomalia->sprites_normal[estagio_thumb] ? anomalia->sprites_normal[estagio_thumb] : anomalia->sprites_normal[0];
-                    const float offsets_olho_y[5] = { 11.0f, 13.0f, 15.0f, 18.0f, 22.0f };
-                    ALLEGRO_COLOR cor_thumb = al_map_rgb(tabela_periodica[i].cor_r, tabela_periodica[i].cor_g, tabela_periodica[i].cor_b);
-                    float tx0 = item_x + 2.0f;
-                    float ty0 = item_y + 2.5f;
-                    float sx = 13.0f / 40.0f;
-                    float sy = 10.0f / 30.0f;
-                    al_draw_tinted_scaled_bitmap(spr_thumb, cor_thumb, 0, 0, 40, 30, tx0, ty0, 13.0f, 10.0f, 0);
-                    if (anomalia->sprite_olho != NULL) {
-                        float ow = (float)al_get_bitmap_width(anomalia->sprite_olho);
-                        float oh = (float)al_get_bitmap_height(anomalia->sprite_olho);
-                        float oy = ty0 + (offsets_olho_y[estagio_thumb] * sy);
-                        al_draw_tinted_scaled_bitmap(anomalia->sprite_olho, cor_thumb, 0.0f, 0.0f, ow, oh, tx0 + (17.0f * sx), oy, ow * sx, oh * sy, 0);
-                        al_draw_tinted_scaled_bitmap(anomalia->sprite_olho, cor_thumb, 0.0f, 0.0f, ow, oh, tx0 + (25.0f * sx), oy, ow * sx, oh * sy, 0);
-                    }
+            if (tabela_periodica[i].tipo_grupo_gameplay == GRUPO_GP_INSTAVEL_DECAIMENTO) {
+                float frac_sim = 1.0f - (fmodf((float)al_get_time(), 10.0f) / 10.0f);
+                desenhar_pote_radioativo_instavel(item_x + 8.5f, item_y + 12.5f, 1.0f, &tabela_periodica[i], frac_sim, false);
+            } else if (anomalia && anomalia->sprites_normal[0] != NULL) {
+                int estagio_thumb = 0;
+                if (tabela_periodica[i].ponto_fusao >= TEMP_INDETERMINADA_CSV) {
+                    estagio_thumb = 0;
+                } else if (tabela_periodica[i].tipo_grupo_gameplay == GRUPO_GP_GAS || tabela_periodica[i].tipo_grupo_gameplay == GRUPO_GP_LIQUIDO || tabela_periodica[i].ponto_fusao <= 20.0f) {
+                    estagio_thumb = 4;
+                }
+                ALLEGRO_BITMAP *spr_thumb = anomalia->sprites_normal[estagio_thumb] ? anomalia->sprites_normal[estagio_thumb] : anomalia->sprites_normal[0];
+                if (tabela_periodica[i].tipo_grupo_gameplay == GRUPO_GP_GAS && sprites && sprites->sprite_gasoso_normal) {
+                    spr_thumb = sprites->sprite_gasoso_normal;
+                }
+                const float offsets_olho_y[5] = { 11.0f, 13.0f, 15.0f, 18.0f, 22.0f };
+                ALLEGRO_COLOR cor_thumb = al_map_rgb(tabela_periodica[i].cor_r, tabela_periodica[i].cor_g, tabela_periodica[i].cor_b);
+                float tx0 = item_x + 2.0f;
+                float ty0 = item_y + 2.5f;
+                float sx = 13.0f / 40.0f;
+                float sy = 10.0f / 30.0f;
+                al_draw_tinted_scaled_bitmap(spr_thumb, cor_thumb, 0, 0, 40, 30, tx0, ty0, 13.0f, 10.0f, 0);
+                if (anomalia->sprite_olho != NULL) {
+                    float ow = (float)al_get_bitmap_width(anomalia->sprite_olho);
+                    float oh = (float)al_get_bitmap_height(anomalia->sprite_olho);
+                    float oy = ty0 + (offsets_olho_y[estagio_thumb] * sy);
+                    al_draw_tinted_scaled_bitmap(anomalia->sprite_olho, cor_thumb, 0.0f, 0.0f, ow, oh, tx0 + (17.0f * sx), oy, ow * sx, oh * sy, 0);
+                    al_draw_tinted_scaled_bitmap(anomalia->sprite_olho, cor_thumb, 0.0f, 0.0f, ow, oh, tx0 + (25.0f * sx), oy, ow * sx, oh * sy, 0);
                 }
             } else {
                 al_use_transform(&trans_texto);
@@ -919,6 +1005,8 @@ void desenhar_visor_scanner(int modo_scanner, float tempo_scan, int elemento_foc
             al_use_transform(&trans_ui);
         }
     }
+
+    restaurar_estado_desenho(&estado);
 }
 
 static void desenhar_aura_item(ALLEGRO_BITMAP *aura, float centro_x, float base_y) {
@@ -930,81 +1018,54 @@ static void desenhar_aura_item(ALLEGRO_BITMAP *aura, float centro_x, float base_
 
 static void desenhar_pote_radioativo_instavel(float cx, float base_y, float escala,
                                               const DadosElemento *elem, float frac_vida, bool morto) {
-    if (frac_vida < 0.0f) frac_vida = 0.0f;
-    if (frac_vida > 1.0f) frac_vida = 1.0f;
+    (void)frac_vida;
+    (void)morto;
 
-    float w = 18.0f * escala;
-    float h = 24.0f * escala;
-    float x0 = cx - (w * 0.5f);
-    float y0 = base_y - h;
+    EstadoDesenho estado;
+    salvar_estado_desenho(&estado);
+    usar_blender_padrao();
 
-    float t = (float)al_get_time();
-    // Transição cromática do interior ao longo do tempo curto de decaimento nuclear
-    float fase = fmodf(t * 1.4f + (1.0f - frac_vida) * 3.0f, 3.0f);
-    float r_int, g_int, b_int;
-    if (fase < 1.0f) {
-        float u = fase;
-        r_int = 40.0f * (1.0f - u) + 60.0f * u;
-        g_int = 255.0f * (1.0f - u) + 235.0f * u;
-        b_int = 85.0f * (1.0f - u) + 240.0f * u;
-    } else if (fase < 2.0f) {
-        float u = fase - 1.0f;
-        r_int = 60.0f * (1.0f - u) + 245.0f * u;
-        g_int = 235.0f * (1.0f - u) + 210.0f * u;
-        b_int = 240.0f * (1.0f - u) + 55.0f * u;
+    unsigned char cr = elem ? (unsigned char)elem->cor_r : 90;
+    unsigned char cg = elem ? (unsigned char)elem->cor_g : 255;
+    unsigned char cb = elem ? (unsigned char)elem->cor_b : 120;
+    ALLEGRO_COLOR cor_elem = al_map_rgb(cr, cg, cb);
+
+    float dw = DEPOSITO_CAPSULA_W * escala;
+    float dh = DEPOSITO_CAPSULA_H * escala;
+    float x0 = cx - (dw * 0.5f);
+    float y0 = base_y - dh;
+
+    if (g_sprite_capsula_nuclear != NULL) {
+        float sw = (float)al_get_bitmap_width(g_sprite_capsula_nuclear);
+        float sh = (float)al_get_bitmap_height(g_sprite_capsula_nuclear);
+        dw = sw * escala;
+        dh = sh * escala;
+        x0 = cx - (dw * 0.5f);
+        y0 = base_y - dh;
+
+        // Quadrado/retângulo na cor RGB do elemento sorteado desenhado ATRÁS do centro vazado da sprite
+        float margem_x = 2.0f * escala;
+        float margem_y = 2.0f * escala;
+        al_draw_filled_rectangle(x0 + margem_x, y0 + margem_y,
+                                 x0 + dw - margem_x, y0 + dh - margem_y,
+                                 cor_elem);
+
+        al_draw_scaled_bitmap(g_sprite_capsula_nuclear,
+                              0.0f, 0.0f, sw, sh,
+                              x0, y0, dw, dh, 0);
     } else {
-        float u = fase - 2.0f;
-        r_int = 245.0f * (1.0f - u) + 225.0f * u;
-        g_int = 210.0f * (1.0f - u) + 65.0f * u;
-        b_int = 55.0f * (1.0f - u) + 210.0f * u;
+        // Fallback seguro caso Instavel_Decaimento_Nuclear.png não esteja presente em disco
+        al_draw_filled_rectangle(x0, y0, x0 + dw, y0 + dh, al_map_rgb(255, 246, 0));
+        al_draw_rectangle(x0, y0, x0 + dw, y0 + dh, al_map_rgb(136, 131, 0), 1.0f);
+        al_draw_filled_rectangle(x0 + 2.0f * escala, y0 + 2.0f * escala,
+                                 x0 + dw - 2.0f * escala, y0 + dh - 2.0f * escala,
+                                 al_map_rgb(0, 0, 0));
+        al_draw_filled_rectangle(x0 + 3.0f * escala, y0 + 3.0f * escala,
+                                 x0 + dw - 3.0f * escala, y0 + dh - 3.0f * escala,
+                                 cor_elem);
     }
 
-    if (elem) {
-        r_int = r_int * 0.75f + (float)elem->cor_r * 0.25f;
-        g_int = g_int * 0.75f + (float)elem->cor_g * 0.25f;
-        b_int = b_int * 0.75f + (float)elem->cor_b * 0.25f;
-    }
-    if (morto) {
-        r_int *= 0.45f;
-        g_int *= 0.45f;
-        b_int *= 0.45f;
-    }
-
-    float vidro_x1 = x0 + 2.0f * escala;
-    float vidro_x2 = x0 + w - 2.0f * escala;
-    float vidro_y1 = y0 + 4.0f * escala;
-    float vidro_y2 = y0 + h - 3.0f * escala;
-
-    // Fundo escuro interno do cilindro
-    al_draw_filled_rectangle(vidro_x1, vidro_y1, vidro_x2, vidro_y2, al_map_rgba(12, 20, 18, 180));
-
-    // Substância radioativa interna que muda de cor
-    float nivel = morto ? 0.28f : (0.35f + 0.60f * frac_vida);
-    float liq_y1 = vidro_y2 - (vidro_y2 - vidro_y1) * nivel;
-    ALLEGRO_COLOR cor_miolo = al_map_rgba((unsigned char)r_int, (unsigned char)g_int, (unsigned char)b_int, 225);
-    al_draw_filled_rectangle(vidro_x1 + 1.0f * escala, liq_y1, vidro_x2 - 1.0f * escala, vidro_y2 - 1.0f * escala, cor_miolo);
-
-    // Partículas/bolhas de decaimento no interior
-    if (!morto) {
-        float b1_y = vidro_y2 - 2.0f * escala - fmodf(t * 14.0f, (vidro_y2 - vidro_y1 - 3.0f * escala));
-        float b2_y = vidro_y2 - 2.0f * escala - fmodf(t * 19.0f + 7.0f, (vidro_y2 - vidro_y1 - 3.0f * escala));
-        ALLEGRO_COLOR cor_bolha = al_map_rgba(240, 255, 220, 210);
-        al_draw_filled_rectangle(cx - 3.0f * escala, b1_y, cx - 1.5f * escala, b1_y + 1.5f * escala, cor_bolha);
-        al_draw_filled_rectangle(cx + 1.5f * escala, b2_y, cx + 3.0f * escala, b2_y + 1.5f * escala, cor_bolha);
-    }
-
-    // Parede de vidro transparente com reflexo especular vertical
-    al_draw_filled_rectangle(vidro_x1, vidro_y1, vidro_x2, vidro_y2, al_map_rgba(185, 235, 245, 55));
-    al_draw_filled_rectangle(vidro_x1 + 1.5f * escala, vidro_y1 + 1.0f * escala,
-                             vidro_x1 + 3.0f * escala, vidro_y2 - 1.0f * escala,
-                             al_map_rgba(240, 255, 255, 120));
-    al_draw_rectangle(vidro_x1, vidro_y1, vidro_x2, vidro_y2, al_map_rgba(150, 220, 235, 175), 1.0f);
-
-    // Tampa metálica superior e base de contenção de chumbo
-    al_draw_filled_rectangle(x0 + 1.0f * escala, y0 + 1.0f * escala, x0 + w - 1.0f * escala, vidro_y1, al_map_rgb(72, 80, 90));
-    al_draw_filled_rectangle(x0 + 4.0f * escala, y0, x0 + w - 4.0f * escala, y0 + 1.5f * escala, al_map_rgb(105, 115, 125));
-    al_draw_filled_rectangle(x0, vidro_y2, x0 + w, y0 + h, al_map_rgb(58, 65, 74));
-    al_draw_line(x0 + 1.0f * escala, vidro_y2 + 1.0f * escala, x0 + w - 1.0f * escala, vidro_y2 + 1.0f * escala, al_map_rgb(220, 190, 40), 1.0f);
+    restaurar_estado_desenho(&estado);
 }
 
 static int quebrar_texto_balao_fala(ALLEGRO_FONT *fonte, const char *texto,
@@ -1014,7 +1075,7 @@ static int quebrar_texto_balao_fala(ALLEGRO_FONT *fonte, const char *texto,
     if (escala_fonte <= 0.05f) escala_fonte = 0.5f;
     if (largura_max_ui <= 16.0f) largura_max_ui = 64.0f;
 
-    char copia[128];
+    char copia[512];
     strncpy(copia, texto, sizeof(copia) - 1);
     copia[sizeof(copia) - 1] = '\0';
 
@@ -1043,7 +1104,7 @@ static int quebrar_texto_balao_fala(ALLEGRO_FONT *fonte, const char *texto,
             strncpy(linha_atual, palavra, sizeof(linha_atual) - 1);
             linha_atual[sizeof(linha_atual) - 1] = '\0';
         } else {
-            char candidata[200];
+            char candidata[256];
             snprintf(candidata, sizeof(candidata), "%s %s", linha_atual, palavra);
             float larg_cand = fonte ? ((float)al_get_text_width(fonte, candidata) * escala_fonte)
                                     : ((float)strlen(candidata) * 8.0f * escala_fonte);
@@ -1224,8 +1285,17 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
                     float alpha_game_over, int opcao_game_over,
                     int modo_scanner, float tempo_scan, int elemento_foco_id, const bool *elemento_descoberto,
                     bool puzzle_eletrica_resolvido, bool terminal_sala9_aberto, bool mapa_estacao_aberto,
+                    bool tablet_deposito_aberto, bool terminal_central_aberto, bool protocolo_cancelado,
+                    int tentativas_cancelar_negado, float terminal_central_negado_timer,
+                    const char *terminal_central_input,
+                    const char terminal_central_historico[][128], const unsigned char *terminal_central_historico_tipo,
+                    int terminal_central_historico_total, int terminal_central_scroll,
                     int modo_contexto, int alvo_zoom_contexto, float progresso_zoom_contexto, const char *texto_fala_faxineiro,
                     bool mostrar_hitbox, ALLEGRO_FONT *fonte, float largura_camera, float altura_camera) {
+
+    if (sprites && sprites->sprite_capsula_nuclear != NULL) {
+        g_sprite_capsula_nuclear = sprites->sprite_capsula_nuclear;
+    }
 
     float cam_x = 0.0f;
     float cam_y = 0.0f;
@@ -1531,6 +1601,32 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
     // Marcas permanentes de fuligem no background (atrás de inimigos, itens e personagens)
     desenhar_marcas_fuligem(marcas_fuligem, max_marcas, sala_atual);
 
+    // --- SALA 4 (Depósito Químico): Tablet Caído no Chão ao lado da Cápsula ---
+    if (sala_atual == DEPOSITO_SALA_ID) {
+        float tab_cx = DEPOSITO_TABLET_X;
+        float tab_base_y = DEPOSITO_TABLET_Y;
+        float topo_tab = tab_base_y - DEPOSITO_TABLET_H;
+
+        if (sprites && sprites->sprite_tablet != NULL) {
+            float tw = (float)al_get_bitmap_width(sprites->sprite_tablet);
+            float th = (float)al_get_bitmap_height(sprites->sprite_tablet);
+            topo_tab = tab_base_y - th;
+            al_draw_bitmap(sprites->sprite_tablet, tab_cx - (tw * 0.5f), topo_tab, 0);
+        } else {
+            // Fallback seguro caso tablet.png não esteja presente em disco
+            float tx1 = tab_cx - (DEPOSITO_TABLET_W * 0.5f);
+            float ty1 = tab_base_y - DEPOSITO_TABLET_H;
+            float tx2 = tab_cx + (DEPOSITO_TABLET_W * 0.5f);
+            float ty2 = tab_base_y;
+            al_draw_filled_rectangle(tx1, ty1, tx2, ty2, al_map_rgb(45, 55, 65));
+            al_draw_filled_rectangle(tx1 + 1.0f, ty1 + 1.0f, tx2 - 1.0f, ty2 - 1.0f, al_map_rgb(80, 210, 240));
+        }
+
+        if (fonte && fabsf(faxineiro->x - tab_cx) <= DEPOSITO_TABLET_RAIO_PROMPT && !tablet_deposito_aberto) {
+            al_draw_text(fonte, al_map_rgb(255, 255, 255), tab_cx, topo_tab - 10.0f, ALLEGRO_ALIGN_CENTRE, "[E]");
+        }
+    }
+
     // --- SALA 9: Terminal de Emergência ---
     if (sala_atual == 9) {
         float tx1 = 228.0f, ty1 = 216.0f, tx2 = 252.0f;
@@ -1551,6 +1647,31 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
 
         if (fonte && fabsf(faxineiro->x - 240.0f) <= 28.0f && !terminal_sala9_aberto) {
             al_draw_text(fonte, al_map_rgb(255, 255, 255), 240.0f, ty1 - 12.0f, ALLEGRO_ALIGN_CENTRE, "[E]");
+        }
+    }
+
+    // --- SALA 21 (Central): Terminal de Comunicação Neuron/Terra ---
+    if (sala_atual == CENTRAL_SALA_ID) {
+        float tx1 = TERMINAL_CENTRAL_X - 12.0f;
+        float ty1 = TERMINAL_CENTRAL_Y;
+        float tx2 = TERMINAL_CENTRAL_X + 12.0f;
+        al_draw_filled_rectangle(tx1 + 3.0f, ty1 + 4.0f, tx2 - 3.0f, ty1 + 16.0f, al_map_rgb(10, 18, 20));
+        al_draw_rectangle(tx1 + 3.0f, ty1 + 4.0f, tx2 - 3.0f, ty1 + 16.0f, al_map_rgb(60, 170, 180), 1.0f);
+
+        float ind_cx = TERMINAL_CENTRAL_X;
+        float ind_cy = ty1 + 10.0f;
+        bool pisca = (((int)(al_get_time() * 3.5)) % 2) == 0;
+        ALLEGRO_COLOR cor_pisca = protocolo_cancelado ? al_map_rgb(60, 255, 90) : al_map_rgb(255, 70, 70);
+        ALLEGRO_COLOR cor_pisca_b = protocolo_cancelado ? al_map_rgb(30, 130, 50) : al_map_rgb(110, 25, 25);
+        if (pisca) {
+            al_draw_filled_rectangle(ind_cx - 3.0f, ind_cy - 3.0f, ind_cx + 3.0f, ind_cy + 3.0f, al_map_rgba(255, 255, 255, 30));
+            al_draw_filled_rectangle(ind_cx - 2.0f, ind_cy - 2.0f, ind_cx + 2.0f, ind_cy + 2.0f, cor_pisca);
+        } else {
+            al_draw_filled_rectangle(ind_cx - 2.0f, ind_cy - 2.0f, ind_cx + 2.0f, ind_cy + 2.0f, cor_pisca_b);
+        }
+
+        if (fonte && fabsf(faxineiro->x - TERMINAL_CENTRAL_X) <= TERMINAL_CENTRAL_RAIO_PROMPT && !terminal_central_aberto) {
+            al_draw_text(fonte, al_map_rgb(255, 255, 255), TERMINAL_CENTRAL_X, ty1 - 12.0f, ALLEGRO_ALIGN_CENTRE, "[E]");
         }
     }
 
@@ -1613,25 +1734,61 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
         }
     }
 
+    bool eh_inimigo_laboratorio = (sala_atual == LAB_LIQUIDO_SALA_ID || sala_atual == LAB_GASOSO_SALA_ID);
+    unsigned char alpha_lab = eh_inimigo_laboratorio ? (unsigned char)LAB_INIMIGO_ALPHA : (unsigned char)255;
+    float fator_alpha_lab = (float)alpha_lab / 255.0f;
+
     if (sala_atual == anomalia->sala_origem && anomalia->ativo) {
         DadosElemento elem_anom = tabela_periodica[anomalia->numero_atomico];
         ALLEGRO_COLOR cor_elem = al_map_rgb(elem_anom.cor_r, elem_anom.cor_g, elem_anom.cor_b);
+        bool eh_capsula_decaimento = (anomalia->tipo_grupo_gameplay == GRUPO_GP_INSTAVEL_DECAIMENTO ||
+                                      elem_anom.tipo_grupo_gameplay == GRUPO_GP_INSTAVEL_DECAIMENTO);
 
         ALLEGRO_BITMAP *sprite_galio = ((!anomalia->morto || anomalia->timer_eletrificado > 0.0f) && anomalia->frame_animacao == 1)
             ? anomalia->sprites_bre[anomalia->frame_atual]
             : anomalia->sprites_normal[anomalia->frame_atual];
+        if (elem_anom.tipo_grupo_gameplay == GRUPO_GP_GAS && sprites) {
+            ALLEGRO_BITMAP *spr_gas = (anomalia->frame_animacao == 1 && sprites->sprite_gasoso_bre)
+                ? sprites->sprite_gasoso_bre : sprites->sprite_gasoso_normal;
+            if (spr_gas) sprite_galio = spr_gas;
+        }
         int flag_galio_flip = (anomalia->direcao_atual == DIR_ESQUERDA) ? ALLEGRO_FLIP_HORIZONTAL : 0;
 
         // Aura de Radiação (Sprite ampliada desenhada por trás do corpo com blending aditivo)
-        if (elem_anom.radioativo) {
-            int op_ant, src_ant, dst_ant;
-            al_get_blender(&op_ant, &src_ant, &dst_ant);
-            al_set_blender(ALLEGRO_ADD, ALLEGRO_ALPHA, ALLEGRO_ONE);
+        if (elem_anom.radioativo || eh_capsula_decaimento) {
+            EstadoDesenho estado;
+            salvar_estado_desenho(&estado);
+            usar_blender_aditivo();
 
-            ALLEGRO_COLOR cor_aura_rad = al_map_rgba_f(0.1f, 1.0f, 0.2f, 0.18f);
+            ALLEGRO_COLOR cor_aura_rad = al_map_rgba_f(0.1f, 1.0f, 0.2f, 0.18f * fator_alpha_lab);
             float escala_rad = 1.18f;
 
-            if (sprite_galio != NULL) {
+            if (eh_capsula_decaimento) {
+                ALLEGRO_BITMAP *spr_cap = (sprites && sprites->sprite_capsula_nuclear)
+                    ? sprites->sprite_capsula_nuclear
+                    : g_sprite_capsula_nuclear;
+                float escala_rad_cap = 1.4f;
+                if (spr_cap != NULL) {
+                    float sw = (float)al_get_bitmap_width(spr_cap);
+                    float sh = (float)al_get_bitmap_height(spr_cap);
+                    float dw = sw * escala_rad_cap;
+                    float dh = sh * escala_rad_cap;
+                    float dx = anomalia->x - (dw * 0.5f);
+                    float dy = anomalia->y - (dh * 0.5f);
+                    al_draw_filled_rectangle(dx + (1.0f * escala_rad_cap), dy + (1.0f * escala_rad_cap),
+                                             dx + dw - (1.0f * escala_rad_cap), dy + dh - (1.0f * escala_rad_cap),
+                                             cor_aura_rad);
+                    al_draw_tinted_scaled_bitmap(spr_cap, cor_aura_rad,
+                                                 0.0f, 0.0f, sw, sh,
+                                                 dx, dy, dw, dh, 0);
+                } else {
+                    float dw = anomalia->w * escala_rad_cap;
+                    float dh = anomalia->h * escala_rad_cap;
+                    al_draw_filled_rectangle(anomalia->x - (dw * 0.5f), anomalia->y - (dh * 0.5f),
+                                             anomalia->x + (dw * 0.5f), anomalia->y + (dh * 0.5f),
+                                             cor_aura_rad);
+                }
+            } else if (sprite_galio != NULL) {
                 float sw = (float)al_get_bitmap_width(sprite_galio);
                 float sh = (float)al_get_bitmap_height(sprite_galio);
                 float dw = sw * escala_rad;
@@ -1649,10 +1806,10 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
                                          cor_aura_rad);
             }
 
-            al_set_blender(op_ant, src_ant, dst_ant);
+            restaurar_estado_desenho(&estado);
         }
 
-        // Efeito visual de choque no estilo incandescente: sprite ampliada por fora alternando entre azul e amarelo
+        // Efeito visual de choque simultâneo ao aquecimento térmico durante os 3.0s de eletrocussão
         if (anomalia->timer_eletrificado > 0.0f) {
             bool alterna_choque = (((int)(al_get_time() * 24.0)) % 2) == 0;
             ALLEGRO_COLOR cor_choque_ext = alterna_choque
@@ -1675,13 +1832,13 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
                                              0.0f, 0.0f, sw, sh,
                                              dx, dy, dw, dh, flag_galio_flip);
 
-                int op_ant, src_ant, dst_ant;
-                al_get_blender(&op_ant, &src_ant, &dst_ant);
-                al_set_blender(ALLEGRO_ADD, ALLEGRO_ALPHA, ALLEGRO_ONE);
+                EstadoDesenho estado;
+                salvar_estado_desenho(&estado);
+                usar_blender_aditivo();
                 al_draw_tinted_scaled_bitmap(sprite_galio, cor_choque_add,
                                              0.0f, 0.0f, sw, sh,
                                              dx, dy, dw, dh, flag_galio_flip);
-                al_set_blender(op_ant, src_ant, dst_ant);
+                restaurar_estado_desenho(&estado);
             } else {
                 float dw = anomalia->w * escala_choque;
                 float dh = anomalia->h * escala_choque;
@@ -1698,8 +1855,8 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
                                               &elem_anom, frac_vida, anomalia->morto);
         } else {
             desenhar_sprite_quente(sprite_galio, anomalia->x, anomalia->y, anomalia->w, anomalia->h,
-                                   flag_galio_flip, anomalia->temperatura, anomalia->frame_atual, cor_elem);
-            desenhar_olhos_inimigo(anomalia, cor_elem);
+                                   flag_galio_flip, anomalia->temperatura, anomalia->frame_atual, cor_elem, alpha_lab);
+            desenhar_olhos_inimigo(anomalia, cor_elem, alpha_lab);
         }
 
         bool exibir_alerta_inimigo = !anomalia->morto &&
@@ -1766,11 +1923,12 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
     if (arma_ima && arma_ima->no_chao && arma_ima->sala_origem == sala_atual) {
         desenhar_aura_item(sprites->sprite_aura_equipavel, arma_ima->x, arma_ima->y);
         float topo_ima = arma_ima->y - 10.0f + hover_y;
-        if (arma_ima->sprite != NULL) {
-            float x_desenho = arma_ima->x - (al_get_bitmap_width(arma_ima->sprite) / 2.0f);
-            float y_desenho = arma_ima->y - al_get_bitmap_height(arma_ima->sprite) + hover_y;
+        ALLEGRO_BITMAP *spr_ima = arma_ima->sprite ? arma_ima->sprite : sprites->sprite_ima;
+        if (spr_ima != NULL) {
+            float x_desenho = arma_ima->x - (al_get_bitmap_width(spr_ima) / 2.0f);
+            float y_desenho = arma_ima->y - al_get_bitmap_height(spr_ima) + hover_y;
             topo_ima = y_desenho;
-            al_draw_bitmap(arma_ima->sprite, x_desenho, y_desenho, 0);
+            al_draw_bitmap(spr_ima, x_desenho, y_desenho, 0);
         } else {
             // Fallback visual do Ímã em formato de ferradura U (cinza com pontas vermelha e azul)
             float ix = arma_ima->x;
@@ -1824,19 +1982,24 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
         }
     }
 
-    if (kit_medico && kit_medico->ativo && kit_medico->sala == sala_atual) {
-        desenhar_aura_item(sprites->sprite_aura_medkit, kit_medico->x + kit_medico->w / 2.0f, kit_medico->y + kit_medico->h);
-        if (sprites->sprite_medkit != NULL) {
-            float x_desenho = kit_medico->x + (kit_medico->w / 2.0f) - (al_get_bitmap_width(sprites->sprite_medkit) / 2.0f);
-            float y_desenho = kit_medico->y + kit_medico->h - al_get_bitmap_height(sprites->sprite_medkit) + hover_y;
-            al_draw_bitmap(sprites->sprite_medkit, x_desenho, y_desenho, 0);
-        } else {
-            al_draw_filled_rectangle(kit_medico->x, kit_medico->y + hover_y, kit_medico->x + kit_medico->w, kit_medico->y + kit_medico->h + hover_y, al_map_rgb(240, 240, 240));
-            al_draw_rectangle(kit_medico->x, kit_medico->y + hover_y, kit_medico->x + kit_medico->w, kit_medico->y + kit_medico->h + hover_y, al_map_rgb(60, 60, 60), 1.0f);
-            float cx = kit_medico->x + kit_medico->w / 2.0f;
-            float cy = kit_medico->y + kit_medico->h / 2.0f + hover_y;
-            al_draw_filled_rectangle(cx - 1.0f, cy - 4.0f, cx + 1.0f, cy + 4.0f, al_map_rgb(220, 30, 30));
-            al_draw_filled_rectangle(cx - 4.0f, cy - 1.0f, cx + 4.0f, cy + 1.0f, al_map_rgb(220, 30, 30));
+    if (kit_medico) {
+        for (int i = 0; i < TOTAL_KITS_MEDICOS_MAPA; i++) {
+            Coletavel *kit = &kit_medico[i];
+            if (kit->ativo && kit->sala == sala_atual) {
+                desenhar_aura_item(sprites->sprite_aura_medkit, kit->x + kit->w / 2.0f, kit->y + kit->h);
+                if (sprites->sprite_medkit != NULL) {
+                    float x_desenho = kit->x + (kit->w / 2.0f) - (al_get_bitmap_width(sprites->sprite_medkit) / 2.0f);
+                    float y_desenho = kit->y + kit->h - al_get_bitmap_height(sprites->sprite_medkit) + hover_y;
+                    al_draw_bitmap(sprites->sprite_medkit, x_desenho, y_desenho, 0);
+                } else {
+                    al_draw_filled_rectangle(kit->x, kit->y + hover_y, kit->x + kit->w, kit->y + kit->h + hover_y, al_map_rgb(240, 240, 240));
+                    al_draw_rectangle(kit->x, kit->y + hover_y, kit->x + kit->w, kit->y + kit->h + hover_y, al_map_rgb(60, 60, 60), 1.0f);
+                    float cx = kit->x + kit->w / 2.0f;
+                    float cy = kit->y + kit->h / 2.0f + hover_y;
+                    al_draw_filled_rectangle(cx - 1.0f, cy - 4.0f, cx + 1.0f, cy + 4.0f, al_map_rgb(220, 30, 30));
+                    al_draw_filled_rectangle(cx - 4.0f, cy - 1.0f, cx + 4.0f, cy + 1.0f, al_map_rgb(220, 30, 30));
+                }
+            }
         }
     }
 
@@ -1927,12 +2090,22 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
     }
 
     if (faxineiro->arma_equipada != ARMA_IMA && faxineiro->possui_ima) {
-        float ima_y = costas_y - 4.0f;
-        al_draw_filled_rectangle(costas_x - 4.0f, ima_y - 6.0f, costas_x - 1.5f, ima_y + 2.0f, al_map_rgb(160, 165, 175));
-        al_draw_filled_rectangle(costas_x + 1.5f, ima_y - 6.0f, costas_x + 4.0f, ima_y + 2.0f, al_map_rgb(160, 165, 175));
-        al_draw_filled_rectangle(costas_x - 4.0f, ima_y - 1.0f, costas_x + 4.0f, ima_y + 2.0f, al_map_rgb(130, 135, 145));
-        al_draw_filled_rectangle(costas_x - 4.0f, ima_y - 6.0f, costas_x - 1.5f, ima_y - 4.0f, al_map_rgb(230, 50, 50));
-        al_draw_filled_rectangle(costas_x + 1.5f, ima_y - 6.0f, costas_x + 4.0f, ima_y - 4.0f, al_map_rgb(50, 130, 240));
+        ALLEGRO_BITMAP *spr_ima = (arma_ima && arma_ima->sprite) ? arma_ima->sprite : sprites->sprite_ima;
+        if (spr_ima != NULL) {
+            float larg_ima = al_get_bitmap_width(spr_ima);
+            float alt_ima = al_get_bitmap_height(spr_ima);
+            float ima_y = costas_y - (larg_ima * 0.5f);
+            float angulo_ima_costas = -ALLEGRO_PI / 2.0f;
+            int flag_ima_costas = (faxineiro->direcao_atual == DIR_ESQUERDA) ? ALLEGRO_FLIP_VERTICAL : 0;
+            al_draw_rotated_bitmap(spr_ima, larg_ima / 2.0f, alt_ima / 2.0f, costas_x, ima_y, angulo_ima_costas, flag_ima_costas);
+        } else {
+            float ima_y = costas_y - 4.0f;
+            al_draw_filled_rectangle(costas_x - 4.0f, ima_y - 6.0f, costas_x - 1.5f, ima_y + 2.0f, al_map_rgb(160, 165, 175));
+            al_draw_filled_rectangle(costas_x + 1.5f, ima_y - 6.0f, costas_x + 4.0f, ima_y + 2.0f, al_map_rgb(160, 165, 175));
+            al_draw_filled_rectangle(costas_x - 4.0f, ima_y - 1.0f, costas_x + 4.0f, ima_y + 2.0f, al_map_rgb(130, 135, 145));
+            al_draw_filled_rectangle(costas_x - 4.0f, ima_y - 6.0f, costas_x - 1.5f, ima_y - 4.0f, al_map_rgb(230, 50, 50));
+            al_draw_filled_rectangle(costas_x + 1.5f, ima_y - 6.0f, costas_x + 4.0f, ima_y - 4.0f, al_map_rgb(50, 130, 240));
+        }
     }
 
     bool visivel_dano = faxineiro->morreu || (faxineiro->timer_dano <= 0) || (((faxineiro->timer_dano / 5) % 2) == 0);
@@ -2012,28 +2185,78 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
         }
         (void)soprador;
     } else if (faxineiro->arma_equipada == ARMA_IMA && faxineiro->possui_ima) {
-        float hand_x = ((faxineiro->direcao_atual == DIR_DIREITA) ? (faxineiro->x + 3.0f) : (faxineiro->x - 3.0f)) + offset_arma_x;
-        if (faxineiro->direcao_atual == DIR_DIREITA) {
-            al_draw_filled_rectangle(hand_x - 2.0f, mao_y - 4.0f, hand_x + 1.0f, mao_y + 4.0f, al_map_rgb(130, 135, 145));
-            al_draw_filled_rectangle(hand_x + 1.0f, mao_y - 4.0f, hand_x + 8.0f, mao_y - 1.5f, al_map_rgb(160, 165, 175));
-            al_draw_filled_rectangle(hand_x + 1.0f, mao_y + 1.5f, hand_x + 8.0f, mao_y + 4.0f, al_map_rgb(160, 165, 175));
-            al_draw_filled_rectangle(hand_x + 5.5f, mao_y - 4.0f, hand_x + 8.0f, mao_y - 1.5f, al_map_rgb(230, 50, 50));
-            al_draw_filled_rectangle(hand_x + 5.5f, mao_y + 1.5f, hand_x + 8.0f, mao_y + 4.0f, al_map_rgb(50, 130, 240));
-            if (faxineiro->ima_ativo) {
-                float pulso = (float)(((int)(al_get_time() * 18.0)) % 3) * 4.0f;
-                al_draw_line(hand_x + 10.0f + pulso, mao_y - 6.0f, hand_x + 10.0f + pulso, mao_y + 6.0f, al_map_rgba(120, 200, 255, 190), 1.0f);
-                al_draw_line(hand_x + 18.0f + pulso, mao_y - 9.0f, hand_x + 18.0f + pulso, mao_y + 9.0f, al_map_rgba(230, 90, 120, 160), 1.0f);
-            }
+        ALLEGRO_BITMAP *spr_ima = (arma_ima && arma_ima->sprite) ? arma_ima->sprite : sprites->sprite_ima;
+        float dir_ima = (faxineiro->direcao_atual == DIR_DIREITA) ? 1.0f : -1.0f;
+        float deslocamento_frente_ima = dir_ima * IMA_SPRITE_OFFSET_X;
+        float hand_x = ((faxineiro->direcao_atual == DIR_DIREITA) ? (faxineiro->x + 3.0f) : (faxineiro->x - 3.0f)) + offset_arma_x + deslocamento_frente_ima;
+        float bocal_x = hand_x + (dir_ima * 8.0f);
+
+        if (spr_ima != NULL) {
+            float mao_x = ((faxineiro->direcao_atual == DIR_DIREITA) ? (faxineiro->x - 5.0f) : (faxineiro->x + 5.0f)) + offset_arma_x + deslocamento_frente_ima;
+            float larg_ima = al_get_bitmap_width(spr_ima);
+            float alt_ima = al_get_bitmap_height(spr_ima);
+            int flag_ima = (faxineiro->direcao_atual == DIR_ESQUERDA) ? ALLEGRO_FLIP_HORIZONTAL : 0;
+            al_draw_bitmap(spr_ima, mao_x - (larg_ima / 2.0f), mao_y - (alt_ima / 2.0f), flag_ima);
+            bocal_x = mao_x + (dir_ima * ((larg_ima * 0.5f) + 1.0f));
         } else {
-            al_draw_filled_rectangle(hand_x - 1.0f, mao_y - 4.0f, hand_x + 2.0f, mao_y + 4.0f, al_map_rgb(130, 135, 145));
-            al_draw_filled_rectangle(hand_x - 8.0f, mao_y - 4.0f, hand_x - 1.0f, mao_y - 1.5f, al_map_rgb(160, 165, 175));
-            al_draw_filled_rectangle(hand_x - 8.0f, mao_y + 1.5f, hand_x - 1.0f, mao_y + 4.0f, al_map_rgb(160, 165, 175));
-            al_draw_filled_rectangle(hand_x - 8.0f, mao_y - 4.0f, hand_x - 5.5f, mao_y - 1.5f, al_map_rgb(230, 50, 50));
-            al_draw_filled_rectangle(hand_x - 8.0f, mao_y + 1.5f, hand_x - 5.5f, mao_y + 4.0f, al_map_rgb(50, 130, 240));
-            if (faxineiro->ima_ativo) {
-                float pulso = (float)(((int)(al_get_time() * 18.0)) % 3) * 4.0f;
-                al_draw_line(hand_x - 10.0f - pulso, mao_y - 6.0f, hand_x - 10.0f - pulso, mao_y + 6.0f, al_map_rgba(120, 200, 255, 190), 1.0f);
-                al_draw_line(hand_x - 18.0f - pulso, mao_y - 9.0f, hand_x - 18.0f - pulso, mao_y + 9.0f, al_map_rgba(230, 90, 120, 160), 1.0f);
+            if (faxineiro->direcao_atual == DIR_DIREITA) {
+                al_draw_filled_rectangle(hand_x - 2.0f, mao_y - 4.0f, hand_x + 1.0f, mao_y + 4.0f, al_map_rgb(130, 135, 145));
+                al_draw_filled_rectangle(hand_x + 1.0f, mao_y - 4.0f, hand_x + 8.0f, mao_y - 1.5f, al_map_rgb(160, 165, 175));
+                al_draw_filled_rectangle(hand_x + 1.0f, mao_y + 1.5f, hand_x + 8.0f, mao_y + 4.0f, al_map_rgb(160, 165, 175));
+                al_draw_filled_rectangle(hand_x + 5.5f, mao_y - 4.0f, hand_x + 8.0f, mao_y - 1.5f, al_map_rgb(230, 50, 50));
+                al_draw_filled_rectangle(hand_x + 5.5f, mao_y + 1.5f, hand_x + 8.0f, mao_y + 4.0f, al_map_rgb(50, 130, 240));
+            } else {
+                al_draw_filled_rectangle(hand_x - 1.0f, mao_y - 4.0f, hand_x + 2.0f, mao_y + 4.0f, al_map_rgb(130, 135, 145));
+                al_draw_filled_rectangle(hand_x - 8.0f, mao_y - 4.0f, hand_x - 1.0f, mao_y - 1.5f, al_map_rgb(160, 165, 175));
+                al_draw_filled_rectangle(hand_x - 8.0f, mao_y + 1.5f, hand_x - 1.0f, mao_y + 4.0f, al_map_rgb(160, 165, 175));
+                al_draw_filled_rectangle(hand_x - 8.0f, mao_y - 4.0f, hand_x - 5.5f, mao_y - 1.5f, al_map_rgb(230, 50, 50));
+                al_draw_filled_rectangle(hand_x - 8.0f, mao_y + 1.5f, hand_x - 5.5f, mao_y + 4.0f, al_map_rgb(50, 130, 240));
+            }
+        }
+
+        if (faxineiro->ima_ativo) {
+            float t_mag = (float)al_get_time();
+            // Cone/feixe translúcido em tons de cinza/prata com baixa opacidade simulando distorção no ar
+            float alcance_cone = 34.0f;
+            float ponta_x = bocal_x + (dir_ima * alcance_cone);
+            al_draw_filled_triangle(bocal_x, mao_y,
+                                    ponta_x, mao_y - 11.0f,
+                                    ponta_x, mao_y + 11.0f,
+                                    al_map_rgba(185, 192, 202, 22));
+            al_draw_filled_triangle(bocal_x, mao_y,
+                                    bocal_x + (dir_ima * 22.0f), mao_y - 7.0f,
+                                    bocal_x + (dir_ima * 22.0f), mao_y + 7.0f,
+                                    al_map_rgba(215, 220, 228, 28));
+
+            // Arcos/ondas magnéticas convergindo em direção ao ímã (cinza claro/prata translúcido)
+            for (int w = 0; w < IMA_CAMPO_LINHAS; w++) {
+                float fase = fmodf((t_mag * 2.4f) + ((float)w * 0.333f), 1.0f);
+                float progresso_onda = 1.0f - fase; // converge de longe para perto do bocal
+                float dist_onda = 4.0f + (progresso_onda * 28.0f);
+                float meia_alt = 4.0f + (progresso_onda * 7.5f);
+                float curvatura = dir_ima * (2.5f + progresso_onda * 2.5f);
+                float wx = bocal_x + (dir_ima * dist_onda);
+                float env_alpha = sinf(progresso_onda * (float)ALLEGRO_PI);
+                unsigned char alpha_onda = clamp_canal_rgb(25.0f + (55.0f * env_alpha));
+                ALLEGRO_COLOR cor_onda = al_map_rgba(205, 210, 218, alpha_onda);
+                ALLEGRO_COLOR cor_halo = al_map_rgba(160, 166, 176, (unsigned char)(alpha_onda / 2));
+
+                al_draw_line(wx - curvatura, mao_y - meia_alt, wx, mao_y, cor_onda, 1.0f);
+                al_draw_line(wx, mao_y, wx - curvatura, mao_y + meia_alt, cor_onda, 1.0f);
+                al_draw_line(wx - curvatura - dir_ima, mao_y - (meia_alt * 0.75f),
+                             wx - dir_ima, mao_y + (meia_alt * 0.75f), cor_halo, 1.0f);
+            }
+
+            for (int l = 0; l < IMA_CAMPO_LINHAS; l++) {
+                float fase_linha = fmodf((t_mag * 1.6f) + ((float)l * 0.37f), 1.0f);
+                float alcance_linha = 12.0f + (fase_linha * 26.0f);
+                float altura_linha = 4.0f + ((float)l * 4.0f);
+                unsigned char alpha_linha = (unsigned char)(IMA_CAMPO_ALPHA_BASE + (IMA_CAMPO_ALPHA_OSC * (1.0f - fase_linha)));
+                ALLEGRO_COLOR cor_linha = al_map_rgba(190, 198, 210, alpha_linha);
+                al_draw_line(bocal_x + (dir_ima * 6.0f), mao_y - altura_linha,
+                             bocal_x + (dir_ima * alcance_linha), mao_y - altura_linha - 1.0f, cor_linha, 1.0f);
+                al_draw_line(bocal_x + (dir_ima * 6.0f), mao_y + altura_linha,
+                             bocal_x + (dir_ima * alcance_linha), mao_y + altura_linha + 1.0f, cor_linha, 1.0f);
             }
         }
     }
@@ -2102,9 +2325,14 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
                 }
             }
         }
-        if (kit_medico && kit_medico->ativo && kit_medico->sala == sala_atual) {
-            al_draw_rectangle(kit_medico->x, kit_medico->y, kit_medico->x + kit_medico->w, kit_medico->y + kit_medico->h, al_map_rgb(255, 100, 100), 1.0f);
-            al_draw_text(fonte, al_map_rgb(255, 100, 100), kit_medico->x + kit_medico->w / 2.0f, kit_medico->y - 10, ALLEGRO_ALIGN_CENTRE, "Kit Medico");
+        if (kit_medico) {
+            for (int i = 0; i < TOTAL_KITS_MEDICOS_MAPA; i++) {
+                Coletavel *kit = &kit_medico[i];
+                if (kit->ativo && kit->sala == sala_atual) {
+                    al_draw_rectangle(kit->x, kit->y, kit->x + kit->w, kit->y + kit->h, al_map_rgb(255, 100, 100), 1.0f);
+                    al_draw_text(fonte, al_map_rgb(255, 100, 100), kit->x + kit->w / 2.0f, kit->y - 10, ALLEGRO_ALIGN_CENTRE, "Kit Medico");
+                }
+            }
         }
         if (pilula_antirad && pilula_antirad->ativo && pilula_antirad->sala == sala_atual) {
             al_draw_rectangle(pilula_antirad->x, pilula_antirad->y, pilula_antirad->x + pilula_antirad->w, pilula_antirad->y + pilula_antirad->h, al_map_rgb(50, 230, 80), 1.0f);
@@ -2149,6 +2377,28 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
             al_draw_text(fonte, al_map_rgb(180, 140, 255),
                          ELETRICA_PROP2_X + (ELETRICA_PROP2_W * ELETRICA_PROP2_ESCALA * 0.5f),
                          ELETRICA_PROP2_Y - 10.0f, ALLEGRO_ALIGN_CENTRE, "prop2");
+        }
+        if (sala_atual == LAB_LIQUIDO_SALA_ID) {
+            al_draw_filled_rectangle(LAB_LIQUIDO_CAIXA_X1, LAB_LIQUIDO_CAIXA_Y1,
+                                     LAB_LIQUIDO_CAIXA_X2, LAB_LIQUIDO_CAIXA_Y2,
+                                     al_map_rgba_f(0.25f, 0.75f, 1.0f, 0.16f));
+            al_draw_rectangle(LAB_LIQUIDO_CAIXA_X1, LAB_LIQUIDO_CAIXA_Y1,
+                              LAB_LIQUIDO_CAIXA_X2, LAB_LIQUIDO_CAIXA_Y2,
+                              al_map_rgb(80, 220, 255), 1.0f);
+            al_draw_textf(fonte, al_map_rgb(80, 220, 255),
+                          (LAB_LIQUIDO_CAIXA_X1 + LAB_LIQUIDO_CAIXA_X2) * 0.5f, LAB_LIQUIDO_CAIXA_Y1 - 10.0f,
+                          ALLEGRO_ALIGN_CENTRE, "Caixa Liquidos [%d]", sala_atual);
+        }
+        if (sala_atual == LAB_GASOSO_SALA_ID) {
+            al_draw_filled_rectangle(LAB_GASOSO_CAIXA_X1, LAB_GASOSO_CAIXA_Y1,
+                                     LAB_GASOSO_CAIXA_X2, LAB_GASOSO_CAIXA_Y2,
+                                     al_map_rgba_f(0.25f, 0.75f, 1.0f, 0.16f));
+            al_draw_rectangle(LAB_GASOSO_CAIXA_X1, LAB_GASOSO_CAIXA_Y1,
+                              LAB_GASOSO_CAIXA_X2, LAB_GASOSO_CAIXA_Y2,
+                              al_map_rgb(80, 220, 255), 1.0f);
+            al_draw_textf(fonte, al_map_rgb(80, 220, 255),
+                          (LAB_GASOSO_CAIXA_X1 + LAB_GASOSO_CAIXA_X2) * 0.5f, LAB_GASOSO_CAIXA_Y1 - 10.0f,
+                          ALLEGRO_ALIGN_CENTRE, "Caixa Gasosos [%d]", sala_atual);
         }
 
         for (int p = 0; p < total_portas; p++) {
@@ -2196,18 +2446,18 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
     desenhar_hud_jogador(faxineiro, sprites);
 
     // --- Visor / Scanner Químico (Canto Superior Direito) ---
-    desenhar_visor_scanner(modo_scanner, tempo_scan, elemento_foco_id, elemento_descoberto, anomalia, fonte);
+    desenhar_visor_scanner(modo_scanner, tempo_scan, elemento_foco_id, elemento_descoberto, anomalia, fonte, sprites);
 
     // --- Sistema de Contexto: Balão de Fala do Faxineiro e Prompts com Zoom Tutorial ---
     if (modo_contexto == CONTEXTO_FALA_FAXINEIRO) {
         desenhar_caixa_fala_faxineiro(sala_atual, texto_fala_faxineiro, faxineiro, anomalia,
                                       cam_x, cam_y, view_w, view_h, fonte);
     } else if (modo_contexto == CONTEXTO_SALA1_ZOOM_SCAN && anomalia && anomalia->ativo && modo_scanner != SCANNER_ESCANEANDO) {
-        desenhar_prompt_zoom_contextual("[T para scanear]", anomalia->x, (anomalia->y - (anomalia->h * 0.5f)) - 12.0f,
+        desenhar_prompt_zoom_contextual(FALA_PROMPT_ZOOM_SCAN, anomalia->x, (anomalia->y - (anomalia->h * 0.5f)) - 12.0f,
                                         cam_x, cam_y, view_w, view_h, fonte);
     } else if (modo_contexto == CONTEXTO_IMA_ZOOM && faxineiro) {
         float player_top_w = (faxineiro->y + (faxineiro->h * 0.5f)) - faxineiro->body_h;
-        desenhar_prompt_zoom_contextual("[atrai elementos magnéticos]", faxineiro->x, player_top_w,
+        desenhar_prompt_zoom_contextual(FALA_PROMPT_ZOOM_IMA, faxineiro->x, player_top_w,
                                         cam_x, cam_y, view_w, view_h, fonte);
     }
 
@@ -2219,9 +2469,215 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
         al_draw_rectangle(px1 + 3.0f, py1 + 3.0f, px2 - 3.0f, py2 - 3.0f, al_map_rgba(140, 30, 30, 180), 1.0f);
 
         al_draw_text(fonte, al_map_rgb(255, 70, 70), LARGURA_MAPA / 2.0f, py1 + 22.0f,
-                     ALLEGRO_ALIGN_CENTRE, "PROTOCOLO DE EMERGENCIA");
+                     ALLEGRO_ALIGN_CENTRE, FALA_TERMINAL_SALA9_TITULO);
         al_draw_text(fonte, al_map_rgb(235, 220, 220), LARGURA_MAPA / 2.0f, py1 + 46.0f,
-                     ALLEGRO_ALIGN_CENTRE, "ENTRADAS E SAIDAS LACRADAS POR RISCO QUIMICO");
+                     ALLEGRO_ALIGN_CENTRE, FALA_TERMINAL_SALA9_MSG);
+    }
+
+    // --- Modal do Terminal da Central (Sala 21) - 2/3 chat + 1/3 SecurityAI ---
+    if (terminal_central_aberto && sala_atual == CENTRAL_SALA_ID && fonte) {
+        float px1 = TERMINAL_CENTRAL_MODAL_X1, py1 = TERMINAL_CENTRAL_MODAL_Y1;
+        float px2 = TERMINAL_CENTRAL_MODAL_X2, py2 = TERMINAL_CENTRAL_MODAL_Y2 + 12.0f;
+        float split_x = TERMINAL_CENTRAL_SPLIT_X;
+        float pad = 6.0f;
+        float chat_x1 = px1 + pad, chat_x2 = split_x - pad - TERMINAL_CENTRAL_SCROLLBAR_W - 4.0f;
+        float ia_x1 = split_x + pad, ia_x2 = px2 - pad;
+        float chat_w = chat_x2 - chat_x1;
+        float ia_w = ia_x2 - ia_x1;
+        float fs = TERMINAL_CENTRAL_FONTE_ESCALA;
+        float lh = 10.0f * fs + 2.0f;
+
+        al_draw_filled_rectangle(px1, py1, px2, py2, al_map_rgba(8, 14, 18, 242));
+        al_draw_rectangle(px1, py1, px2, py2, al_map_rgb(70, 190, 200), 1.5f);
+        al_draw_line(split_x, py1 + 20.0f, split_x, py2 - 18.0f, al_map_rgba(70, 190, 200, 140), 1.0f);
+
+        ALLEGRO_TRANSFORM old_t, t;
+        al_copy_transform(&old_t, al_get_current_transform());
+        al_copy_transform(&t, &old_t);
+        al_scale_transform(&t, fs, fs);
+
+        al_use_transform(&t);
+        al_draw_text(fonte, al_map_rgb(120, 240, 255), (px1 + (split_x - px1) * 0.5f) / fs, (py1 + 6.0f) / fs,
+                     ALLEGRO_ALIGN_CENTRE, FALA_TERMINAL_CENTRAL_TITULO);
+        al_draw_text(fonte, al_map_rgb(255, 160, 80), (split_x + (px2 - split_x) * 0.5f) / fs, (py1 + 6.0f) / fs,
+                     ALLEGRO_ALIGN_CENTRE, FALA_TERMINAL_SECURITYAI_TITULO);
+        al_use_transform(&old_t);
+        al_draw_line(px1 + 6.0f, py1 + 18.0f, px2 - 6.0f, py1 + 18.0f, al_map_rgba(70, 190, 200, 140), 1.0f);
+
+        /* Chat principal (2/3) com histórico e scroll */
+        float chat_top = py1 + 22.0f;
+        float chat_bottom = TERMINAL_CENTRAL_INPUT_Y1 - 6.0f;
+        int max_vis = (int)((chat_bottom - chat_top) / lh);
+        if (max_vis < 1) max_vis = 1;
+
+        typedef struct { char txt[128]; unsigned char tipo; } LinhaChat;
+        LinhaChat linhas_vis[256];
+        int total_linhas = 0;
+        char linhas_c[8][96];
+        const char *msgs[4] = { FALA_TERMINAL_CENTRAL_L1, FALA_TERMINAL_CENTRAL_L2,
+                                FALA_TERMINAL_CENTRAL_L3, FALA_TERMINAL_CENTRAL_L4 };
+        for (int m = 0; m < 4; m++) {
+            unsigned char tipo_msg = 1;
+            if (strncmp(msgs[m], "neuron:", 7) == 0 ||
+                strncmp(msgs[m], "Neuron:", 7) == 0 ||
+                strncmp(msgs[m], "NEURON:", 7) == 0) {
+                tipo_msg = 0;
+            }
+            int nl = quebrar_texto_balao_fala(fonte, msgs[m], fs, chat_w, linhas_c, 8);
+            for (int i = 0; i < nl && total_linhas < 256; i++) {
+                strncpy(linhas_vis[total_linhas].txt, linhas_c[i], 127);
+                linhas_vis[total_linhas].txt[127] = '\0';
+                linhas_vis[total_linhas].tipo = tipo_msg;
+                total_linhas++;
+            }
+        }
+        for (int h = 0; h < terminal_central_historico_total; h++) {
+            int nl = quebrar_texto_balao_fala(fonte, terminal_central_historico[h], fs, chat_w, linhas_c, 8);
+            unsigned char tipo = terminal_central_historico_tipo ? terminal_central_historico_tipo[h] : 1;
+            for (int i = 0; i < nl && total_linhas < 256; i++) {
+                strncpy(linhas_vis[total_linhas].txt, linhas_c[i], 127);
+                linhas_vis[total_linhas].txt[127] = '\0';
+                linhas_vis[total_linhas].tipo = tipo;
+                total_linhas++;
+            }
+        }
+
+        int scroll = terminal_central_scroll;
+        int max_scroll = total_linhas - max_vis;
+        if (max_scroll < 0) max_scroll = 0;
+        if (scroll > max_scroll) scroll = max_scroll;
+        if (scroll < 0) scroll = 0;
+
+        al_use_transform(&t);
+        for (int i = 0; i < max_vis && (scroll + i) < total_linhas; i++) {
+            LinhaChat *lc = &linhas_vis[scroll + i];
+            ALLEGRO_COLOR cor = (lc->tipo == 0) ? al_map_rgb(90, 255, 120) : al_map_rgb(255, 255, 255);
+            al_draw_text(fonte, cor, chat_x1 / fs, (chat_top + i * lh) / fs, ALLEGRO_ALIGN_LEFT, lc->txt);
+        }
+        al_use_transform(&old_t);
+
+        /* Scrollbar */
+        float sb_x1 = split_x - pad - TERMINAL_CENTRAL_SCROLLBAR_W;
+        float sb_x2 = split_x - pad;
+        al_draw_filled_rectangle(sb_x1, chat_top, sb_x2, chat_bottom, al_map_rgba(30, 45, 50, 180));
+        if (max_scroll > 0) {
+            float thumb_h = (chat_bottom - chat_top) * ((float)max_vis / (float)total_linhas);
+            if (thumb_h < 12.0f) thumb_h = 12.0f;
+            float track = (chat_bottom - chat_top) - thumb_h;
+            float thumb_y = chat_top + track * ((float)scroll / (float)max_scroll);
+            al_draw_filled_rectangle(sb_x1 + 1.0f, thumb_y, sb_x2 - 1.0f, thumb_y + thumb_h, al_map_rgb(120, 210, 220));
+        }
+
+        /* Campo de texto */
+        al_draw_filled_rectangle(TERMINAL_CENTRAL_INPUT_X1, TERMINAL_CENTRAL_INPUT_Y1,
+                                 TERMINAL_CENTRAL_INPUT_X2, TERMINAL_CENTRAL_INPUT_Y2, al_map_rgba(20, 35, 40, 220));
+        al_draw_rectangle(TERMINAL_CENTRAL_INPUT_X1, TERMINAL_CENTRAL_INPUT_Y1,
+                          TERMINAL_CENTRAL_INPUT_X2, TERMINAL_CENTRAL_INPUT_Y2, al_map_rgb(90, 180, 190), 1.0f);
+        const char *input_txt = (terminal_central_input && terminal_central_input[0]) ? terminal_central_input : FALA_TERMINAL_CENTRAL_INPUT_HINT;
+        ALLEGRO_COLOR input_cor = (terminal_central_input && terminal_central_input[0]) ? al_map_rgb(235, 245, 245) : al_map_rgb(130, 150, 150);
+        char input_draw[64];
+        strncpy(input_draw, input_txt, sizeof(input_draw) - 1); input_draw[sizeof(input_draw) - 1] = '\0';
+        while ((int)strlen(input_draw) > 0 && al_get_text_width(fonte, input_draw) * fs > (TERMINAL_CENTRAL_INPUT_X2 - TERMINAL_CENTRAL_INPUT_X1 - 10.0f)) {
+            memmove(input_draw, input_draw + 1, strlen(input_draw));
+        }
+        al_use_transform(&t);
+        al_draw_text(fonte, input_cor, (TERMINAL_CENTRAL_INPUT_X1 + 4.0f) / fs, (TERMINAL_CENTRAL_INPUT_Y1 + 4.0f) / fs, ALLEGRO_ALIGN_LEFT, input_draw);
+        al_use_transform(&old_t);
+
+        /* Painel SecurityAI (1/3) */
+        float y_ia = py1 + 24.0f;
+        float ia_bottom = TERMINAL_CENTRAL_BTN_Y1 - 6.0f;
+        const char *ia_msgs[2] = { FALA_TERMINAL_SECURITYAI_STATUS, FALA_TERMINAL_SECURITYAI_AGUARDO };
+        for (int m = 0; m < 2 && y_ia < ia_bottom; m++) {
+            int nl = quebrar_texto_balao_fala(fonte, ia_msgs[m], fs, ia_w, linhas_c, 8);
+            for (int i = 0; i < nl && y_ia < ia_bottom; i++) {
+                al_use_transform(&t);
+                al_draw_text(fonte, al_map_rgb(255, 180, 140), ia_x1 / fs, y_ia / fs, ALLEGRO_ALIGN_LEFT, linhas_c[i]);
+                al_use_transform(&old_t);
+                y_ia += lh;
+            }
+            y_ia += 2.0f;
+        }
+
+        float bx1 = TERMINAL_CENTRAL_BTN_X1, by1 = TERMINAL_CENTRAL_BTN_Y1;
+        float bx2 = TERMINAL_CENTRAL_BTN_X2, by2 = TERMINAL_CENTRAL_BTN_Y2;
+        ALLEGRO_COLOR btn_bg = protocolo_cancelado ? al_map_rgb(30, 120, 45) : al_map_rgb(70, 35, 35);
+        ALLEGRO_COLOR btn_bd = protocolo_cancelado ? al_map_rgb(90, 255, 110) : al_map_rgb(180, 70, 70);
+        ALLEGRO_COLOR btn_tx = protocolo_cancelado ? al_map_rgb(220, 255, 225) : al_map_rgb(255, 190, 190);
+        al_draw_filled_rectangle(bx1, by1, bx2, by2, btn_bg);
+        al_draw_rectangle(bx1, by1, bx2, by2, btn_bd, 1.5f);
+        char btn_label[64];
+        strncpy(btn_label, FALA_TERMINAL_CENTRAL_BTN, sizeof(btn_label)-1); btn_label[sizeof(btn_label)-1]='\0';
+        while ((int)strlen(btn_label) > 0 && al_get_text_width(fonte, btn_label) * fs > (bx2-bx1-10.0f)) btn_label[strlen(btn_label)-1]='\0';
+        al_use_transform(&t);
+        al_draw_text(fonte, btn_tx, ((bx1 + bx2) * 0.5f) / fs, (by1 + 4.0f) / fs, ALLEGRO_ALIGN_CENTRE, btn_label);
+        al_use_transform(&old_t);
+
+        float neg_alpha = 1.0f;
+        if (terminal_central_negado_timer >= 3.0f) {
+            neg_alpha = 1.0f - (terminal_central_negado_timer - 3.0f) / 1.0f;
+            if (neg_alpha < 0.0f) neg_alpha = 0.0f;
+        }
+        if (terminal_central_negado_timer < 0.0f) neg_alpha = 0.0f;
+        float neg_fs = fs * 0.85f;
+        float neg_lh = 10.0f * neg_fs + 2.0f;
+        float y_neg = by1 - neg_lh - 2.0f;
+        if (protocolo_cancelado) {
+            int nl = quebrar_texto_balao_fala(fonte, FALA_TERMINAL_CENTRAL_LIBERADO, fs, ia_w, linhas_c, 8);
+            for (int i = 0; i < nl && y_neg > py1 + 60.0f; i++) {
+                al_use_transform(&t);
+                al_draw_text(fonte, al_map_rgb(120, 255, 140), ia_x1 / fs, y_neg / fs, ALLEGRO_ALIGN_LEFT, linhas_c[i]);
+                al_use_transform(&old_t);
+                y_neg -= lh;
+            }
+        } else if (tentativas_cancelar_negado > 0 && neg_alpha > 0.001f) {
+            ALLEGRO_TRANSFORM tneg;
+            al_copy_transform(&tneg, &old_t);
+            al_scale_transform(&tneg, neg_fs, neg_fs);
+            int nl = quebrar_texto_balao_fala(fonte, FALA_TERMINAL_CENTRAL_NEGADO, neg_fs, ia_w, linhas_c, 8);
+            int total_neg_linhas = nl * tentativas_cancelar_negado + (tentativas_cancelar_negado - 1);
+            float y_neg_start = by1 - 4.0f - total_neg_linhas * neg_lh;
+            if (y_neg_start < py1 + 62.0f) y_neg_start = py1 + 62.0f;
+            y_neg = y_neg_start;
+            for (int tcount = 0; tcount < tentativas_cancelar_negado && y_neg < by1 - 2.0f; tcount++) {
+                unsigned char a = (unsigned char)(neg_alpha * (255 - tcount * 55));
+                for (int i = 0; i < nl && y_neg < by1 - 2.0f; i++) {
+                    al_use_transform(&tneg);
+                    al_draw_text(fonte, al_map_rgba(255, 90, 90, a), ia_x1 / neg_fs, y_neg / neg_fs, ALLEGRO_ALIGN_LEFT, linhas_c[i]);
+                    al_use_transform(&old_t);
+                    y_neg += neg_lh;
+                }
+                y_neg += 2.0f;
+            }
+        }
+
+        al_use_transform(&t);
+        al_draw_text(fonte, al_map_rgb(165, 195, 185), ((px1 + px2) * 0.5f) / fs, (py2 - 12.0f) / fs,
+                     ALLEGRO_ALIGN_CENTRE, FALA_TERMINAL_CENTRAL_SAIR);
+        al_use_transform(&old_t);
+    }
+    // --- Modal de Leitura do Tablet Caído no Depósito Químico (Sala 4) ---
+    if (tablet_deposito_aberto && sala_atual == DEPOSITO_SALA_ID && fonte) {
+        float px1 = 44.0f, py1 = 68.0f, px2 = 436.0f, py2 = 198.0f;
+        al_draw_filled_rectangle(px1, py1, px2, py2, al_map_rgba(10, 18, 22, 240));
+        al_draw_rectangle(px1, py1, px2, py2, al_map_rgb(235, 200, 45), 1.5f);
+        al_draw_rectangle(px1 + 3.0f, py1 + 3.0f, px2 - 3.0f, py2 - 3.0f, al_map_rgba(140, 115, 25, 180), 1.0f);
+
+        al_draw_text(fonte, al_map_rgb(255, 220, 65), LARGURA_MAPA / 2.0f, py1 + 14.0f,
+                     ALLEGRO_ALIGN_CENTRE, FALA_TABLET_DEPOSITO_TITULO);
+        al_draw_line(px1 + 14.0f, py1 + 28.0f, px2 - 14.0f, py1 + 28.0f, al_map_rgba(235, 200, 45, 120), 1.0f);
+
+        char linhas_tab[8][96];
+        int n_linhas = quebrar_texto_balao_fala(fonte, FALA_TABLET_DEPOSITO_MSG, 1.0f,
+                                                (px2 - px1) - 28.0f, linhas_tab, 8);
+        float y_texto = py1 + 38.0f;
+        for (int i = 0; i < n_linhas; i++) {
+            al_draw_text(fonte, al_map_rgb(225, 238, 240), LARGURA_MAPA / 2.0f, y_texto + (float)i * 14.0f,
+                         ALLEGRO_ALIGN_CENTRE, linhas_tab[i]);
+        }
+
+        al_draw_text(fonte, al_map_rgb(165, 195, 185), LARGURA_MAPA / 2.0f, py2 - 16.0f,
+                     ALLEGRO_ALIGN_CENTRE, "[E / ESC] FECHAR");
     }
 
     // --- Modal do Mapa da Estação no HUD (mapa.png com fallback seguro) ---
@@ -2889,7 +3345,7 @@ int tabela_periodica_navegar(int z_atual, int dx, int dy) {
 }
 
 static int calcular_estagio_viscosidade_20c(float temp, float ponto_fusao, int grupo_gameplay) {
-    if (grupo_gameplay == GRUPO_GP_INSTAVEL_DECAIMENTO || ponto_fusao >= TEMP_INDETERMINADA) {
+    if (grupo_gameplay == GRUPO_GP_INSTAVEL_DECAIMENTO || ponto_fusao >= TEMP_INDETERMINADA_CSV) {
         return 0;
     }
     if (grupo_gameplay == GRUPO_GP_GAS || grupo_gameplay == GRUPO_GP_LIQUIDO || ponto_fusao <= 20.0f) {
@@ -2912,7 +3368,8 @@ void desenhar_menu_tabela_periodica(int elemento_selecionado, int frame_anim,
                                     const bool *novo_na_tabela,
                                     bool mostrar_botao_reset,
                                     const Inimigo *anomalia,
-                                    ALLEGRO_FONT *fonte) {
+                                    ALLEGRO_FONT *fonte,
+                                    const GameSprites *sprites) {
     if (!fonte) return;
     if (elemento_selecionado < 0 || elemento_selecionado > MAX_ELEMENTOS) {
         elemento_selecionado = 1;
@@ -3097,19 +3554,38 @@ void desenhar_menu_tabela_periodica(int elemento_selecionado, int frame_anim,
 
         if (sel.tipo_grupo_gameplay == GRUPO_GP_INSTAVEL_DECAIMENTO) {
             if (sel.radioativo) {
-                int op_ant, src_ant, dst_ant;
-                al_get_blender(&op_ant, &src_ant, &dst_ant);
-                al_set_blender(ALLEGRO_ADD, ALLEGRO_ALPHA, ALLEGRO_ONE);
+                EstadoDesenho estado;
+                salvar_estado_desenho(&estado);
+                usar_blender_aditivo();
                 ALLEGRO_COLOR cor_aura_rad = al_map_rgba_f(0.1f, 1.0f, 0.2f, 0.18f);
-                al_draw_filled_rectangle(golem_cx - 12.0f, golem_chao_y - 27.0f,
-                                         golem_cx + 12.0f, golem_chao_y + 1.0f, cor_aura_rad);
-                al_set_blender(op_ant, src_ant, dst_ant);
+                float escala_rad = 1.35f;
+                if (g_sprite_capsula_nuclear != NULL) {
+                    float sw = (float)al_get_bitmap_width(g_sprite_capsula_nuclear);
+                    float sh = (float)al_get_bitmap_height(g_sprite_capsula_nuclear);
+                    float dw = sw * 1.6f * escala_rad;
+                    float dh = sh * 1.6f * escala_rad;
+                    float cy_cap = golem_chao_y - (sh * 1.6f * 0.5f);
+                    float dx = golem_cx - (dw * 0.5f);
+                    float dy = cy_cap - (dh * 0.5f);
+                    al_draw_filled_rectangle(dx + 2.0f, dy + 2.0f, dx + dw - 2.0f, dy + dh - 2.0f, cor_aura_rad);
+                    al_draw_tinted_scaled_bitmap(g_sprite_capsula_nuclear, cor_aura_rad,
+                                                 0.0f, 0.0f, sw, sh,
+                                                 dx, dy, dw, dh, 0);
+                } else {
+                    al_draw_filled_rectangle(golem_cx - 11.0f, golem_chao_y - 20.0f,
+                                             golem_cx + 11.0f, golem_chao_y + 1.0f, cor_aura_rad);
+                }
+                restaurar_estado_desenho(&estado);
             }
             float frac_sim = 1.0f - (fmodf((float)al_get_time(), 10.0f) / 10.0f);
-            desenhar_pote_radioativo_instavel(golem_cx, golem_chao_y, 1.0f, &sel, frac_sim, false);
+            desenhar_pote_radioativo_instavel(golem_cx, golem_chao_y, 1.6f, &sel, frac_sim, false);
         } else {
             ALLEGRO_BITMAP *spr_corpo = NULL;
-            if (anomalia && anomalia->sprites_normal[estagio_20c] != NULL) {
+            if (sel.tipo_grupo_gameplay == GRUPO_GP_GAS && sprites && sprites->sprite_gasoso_normal) {
+                spr_corpo = (frame_anim == 1 && sprites->sprite_gasoso_bre)
+                            ? sprites->sprite_gasoso_bre
+                            : sprites->sprite_gasoso_normal;
+            } else if (anomalia && anomalia->sprites_normal[estagio_20c] != NULL) {
                 spr_corpo = (frame_anim == 1 && anomalia->sprites_bre[estagio_20c] != NULL)
                             ? anomalia->sprites_bre[estagio_20c]
                             : anomalia->sprites_normal[estagio_20c];
@@ -3117,9 +3593,9 @@ void desenhar_menu_tabela_periodica(int elemento_selecionado, int frame_anim,
 
             // Aura de Radiação: sprite ampliada por trás do corpo com blending aditivo
             if (sel.radioativo) {
-                int op_ant, src_ant, dst_ant;
-                al_get_blender(&op_ant, &src_ant, &dst_ant);
-                al_set_blender(ALLEGRO_ADD, ALLEGRO_ALPHA, ALLEGRO_ONE);
+                EstadoDesenho estado;
+                salvar_estado_desenho(&estado);
+                usar_blender_aditivo();
 
                 ALLEGRO_COLOR cor_aura_rad = al_map_rgba_f(0.1f, 1.0f, 0.2f, 0.18f);
                 float escala_rad = 1.18f;
@@ -3142,7 +3618,7 @@ void desenhar_menu_tabela_periodica(int elemento_selecionado, int frame_anim,
                                              cor_aura_rad);
                 }
 
-                al_set_blender(op_ant, src_ant, dst_ant);
+                restaurar_estado_desenho(&estado);
             }
 
             if (spr_corpo != NULL) {
@@ -3178,13 +3654,13 @@ void desenhar_menu_tabela_periodica(int elemento_selecionado, int frame_anim,
         al_draw_textf(fonte, cor_lbl, fx, fy + (0.0f * flh), 0, "Categoria:      %s", sel.categoria);
         al_draw_textf(fonte, cor_lbl, fx, fy + (1.0f * flh), 0, "Familia:        %s", sel.grupo_familia);
 
-        if (sel.ponto_fusao >= 99999.0f) {
+        if (sel.ponto_fusao >= TEMP_INDETERMINADA_CSV) {
             al_draw_text(fonte, cor_lbl, fx, fy + (2.0f * flh), 0, "P. Fusao:       Indeterminado");
         } else {
             al_draw_textf(fonte, cor_lbl, fx, fy + (2.0f * flh), 0, "P. Fusao:       %.1f C", sel.ponto_fusao);
         }
 
-        if (sel.ponto_ebulicao >= 99999.0f) {
+        if (sel.ponto_ebulicao >= TEMP_INDETERMINADA_CSV) {
             al_draw_text(fonte, cor_lbl, fx, fy + (3.0f * flh), 0, "P. Ebulicao:    Indeterminado");
         } else {
             al_draw_textf(fonte, cor_lbl, fx, fy + (3.0f * flh), 0, "P. Ebulicao:    %.1f C", sel.ponto_ebulicao);

@@ -233,10 +233,10 @@ void salvar_jogo(const char *nome, int sala, const Jogador *faxineiro,
         memcpy(dados.baterias, baterias, sizeof(Coletavel) * TOTAL_BATERIAS_MAPA);
     }
 
-    dados.kit_medico_ativo = kit_medico->ativo;
-    dados.kit_medico_sala = kit_medico->sala;
-    dados.kit_medico_x = kit_medico->x;
-    dados.kit_medico_y = kit_medico->y;
+    dados.kit_medico_ativo = kit_medico[0].ativo;
+    dados.kit_medico_sala = kit_medico[0].sala;
+    dados.kit_medico_x = kit_medico[0].x;
+    dados.kit_medico_y = kit_medico[0].y;
 
     dados.puzzle_eletrica_resolvido = puzzle_eletrica_resolvido;
 
@@ -249,6 +249,8 @@ void salvar_jogo(const char *nome, int sala, const Jogador *faxineiro,
     flags_tutorial[0] = (faxineiro && faxineiro->tutorial_sala1_feito) ? 1u : 0u;
     flags_tutorial[1] = (faxineiro && faxineiro->tutorial_ima_feito) ? 1u : 0u;
     fwrite(flags_tutorial, sizeof(unsigned char), 2, f);
+    unsigned char flag_medkit_banheiro = (kit_medico && TOTAL_KITS_MEDICOS_MAPA > 1 && kit_medico[1].ativo) ? 1u : 0u;
+    fwrite(&flag_medkit_banheiro, sizeof(unsigned char), 1, f);
     fclose(f);
 }
 
@@ -265,6 +267,8 @@ bool carregar_jogo(char *nome, int *sala, Jogador *faxineiro,
     if (lidos == 1 && dados.magic == SAVE_MAGIC && dados.version == SAVE_VERSION) {
         unsigned char flags_tutorial[2] = { 0u, 0u };
         size_t flags_lidos = fread(flags_tutorial, sizeof(unsigned char), 2, f);
+        unsigned char flag_medkit_banheiro = 1u;
+        size_t medkit_extra_lido = fread(&flag_medkit_banheiro, sizeof(unsigned char), 1, f);
         fclose(f);
 
         strncpy(nome, dados.nome_jogador, 29);
@@ -363,10 +367,19 @@ bool carregar_jogo(char *nome, int *sala, Jogador *faxineiro,
             }
         }
 
-        kit_medico->ativo = dados.kit_medico_ativo;
-        kit_medico->sala = dados.kit_medico_sala;
-        kit_medico->x = dados.kit_medico_x;
-        kit_medico->y = dados.kit_medico_y;
+        kit_medico[0].ativo = dados.kit_medico_ativo;
+        kit_medico[0].sala = dados.kit_medico_sala;
+        kit_medico[0].x = dados.kit_medico_x;
+        kit_medico[0].y = dados.kit_medico_y;
+        if (TOTAL_KITS_MEDICOS_MAPA > 1) {
+            kit_medico[1].x = BANHEIROS_MEDKIT_X;
+            kit_medico[1].y = BANHEIROS_MEDKIT_Y;
+            kit_medico[1].w = BANHEIROS_MEDKIT_W;
+            kit_medico[1].h = BANHEIROS_MEDKIT_H;
+            kit_medico[1].sala = BANHEIROS_SALA_ID;
+            kit_medico[1].ativo = (medkit_extra_lido == 1) ? (flag_medkit_banheiro != 0u) : true;
+            kit_medico[1].cooldown_aviso = 0.0f;
+        }
 
         if (puzzle_eletrica_resolvido) {
             *puzzle_eletrica_resolvido = dados.puzzle_eletrica_resolvido;

@@ -4,9 +4,9 @@
 #include "defs.h"
 #include "render.h"
 
-#define TOTAL_PLATAFORMAS 29
+#define TOTAL_PLATAFORMAS 31
 #define TOTAL_PORTAS 48
-#define TOTAL_ESCADAS 9
+#define TOTAL_ESCADAS 11
 #define TOTAL_ELEVADORES 5
 #define MAX_TEXTOS_FLUTUANTES 8
 
@@ -49,15 +49,34 @@ typedef struct {
     Soprador soprador;
     Coletavel refis_agua[TOTAL_REFIS_MAPA];
     Coletavel baterias[TOTAL_BATERIAS_MAPA];
-    Coletavel kit_medico;
+    Coletavel kit_medico[TOTAL_KITS_MEDICOS_MAPA];
     Coletavel item_scanner;
     Coletavel pilula_antirad;
     Inimigo anomalia;
     Inimigo inimigo_eletrica;
     Inimigo inimigo_escadaria5;
+    Inimigo capsula_deposito;
+    Inimigo inimigo_lab_liquido;
+    Inimigo inimigo_lab_gasoso;
+    Inimigo inimigo_lab_solidos;
     bool puzzle_eletrica_resolvido;
     bool terminal_sala9_aberto;
     bool mapa_estacao_aberto;
+    bool tablet_deposito_aberto;
+    bool terminal_central_aberto;
+    bool protocolo_cancelado;
+    int tentativas_cancelar_negado;
+    float terminal_central_negado_timer;
+    char terminal_central_input[64];
+    char terminal_central_historico[64][128];
+    unsigned char terminal_central_historico_tipo[64]; /* 0=NEURON, 1=CENTRAL, 2=SecurityAI */
+    int terminal_central_historico_total;
+    int terminal_central_scroll;
+    bool terminal_central_scroll_drag;
+    float terminal_central_scroll_drag_dy;
+    bool terminal_central_resposta_pendente;
+    float terminal_central_resposta_timer;
+    bool terminal_central_resposta_enviada;
     Projetil projeteis[MAX_PROJETEIS];
     Particula particulas[MAX_PARTICULAS];
     MarcaFuligem marcas_fuligem[MAX_MARCAS_FULIGEM];
@@ -68,6 +87,7 @@ typedef struct {
     char descobridor_global[MAX_ELEMENTOS + 1][32];
     bool novo_na_tabela[MAX_ELEMENTOS + 1];
     float tempo_scan;
+    float timer_inatividade_scanner;
     int elemento_foco_id;
 
     int elemento_tabela_selecionado;

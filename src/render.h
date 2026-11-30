@@ -23,6 +23,7 @@ typedef struct {
     ALLEGRO_BITMAP *sprite_bateria;
     ALLEGRO_BITMAP *sprite_refil;
     ALLEGRO_BITMAP *sprite_soprador;
+    ALLEGRO_BITMAP *sprite_ima;
     ALLEGRO_BITMAP *sprite_medkit;
     ALLEGRO_BITMAP *sprite_hud_vida;
     ALLEGRO_BITMAP *sprite_hud_agua;
@@ -37,9 +38,15 @@ typedef struct {
     ALLEGRO_BITMAP *sprite_aura_equipavel;
     ALLEGRO_BITMAP *sprite_mini_mapa;
     ALLEGRO_BITMAP *sprite_mapa;
+    ALLEGRO_BITMAP *sprite_capsula_nuclear;
+    ALLEGRO_BITMAP *sprite_tablet;
+    ALLEGRO_BITMAP *sprite_gasoso_normal;
+    ALLEGRO_BITMAP *sprite_gasoso_bre;
     ALLEGRO_BITMAP *bg_estacao;
     ALLEGRO_BITMAP *bg_estacao2;
 } GameSprites;
+
+void render_definir_sprite_capsula_nuclear(ALLEGRO_BITMAP *sprite);
 
 bool scanner_posicao_dentro_painel(float mouse_x, float mouse_y);
 bool scanner_clique_botao_voltar(float mouse_x, float mouse_y);
@@ -49,12 +56,12 @@ bool scanner_processar_clique_mouse(int *modo_scanner, bool *scanner_ativo, int 
                                     const bool *elemento_descoberto, float mouse_x, float mouse_y);
 void desenhar_visor_scanner(int modo_scanner, float tempo_scan, int elemento_foco_id,
                             const bool *elemento_descoberto, const Inimigo *anomalia,
-                            ALLEGRO_FONT *fonte);
+                            ALLEGRO_FONT *fonte, const GameSprites *sprites);
 
 ALLEGRO_COLOR obter_cor_temperatura(float temp);
 void obter_cores_temperatura(float temp, ALLEGRO_COLOR *cor_borda, ALLEGRO_COLOR *cor_centro);
-void desenhar_sprite_quente(ALLEGRO_BITMAP *sprite, float centro_x, float centro_y, float larg_fallback, float alt_fallback, int flags, float temp, int frame_atual, ALLEGRO_COLOR cor_elemento);
-void desenhar_olhos_inimigo(const Inimigo *anomalia, ALLEGRO_COLOR cor_elemento);
+void desenhar_sprite_quente(ALLEGRO_BITMAP *sprite, float centro_x, float centro_y, float larg_fallback, float alt_fallback, int flags, float temp, int frame_atual, ALLEGRO_COLOR cor_elemento, unsigned char alpha);
+void desenhar_olhos_inimigo(const Inimigo *anomalia, ALLEGRO_COLOR cor_elemento, unsigned char alpha);
 void desenhar_marcas_fuligem(const MarcaFuligem *marcas, int max_marcas, int sala_atual);
 void desenhar_particulas(Particula *particulas, int max_particulas);
 void desenhar_segmento_bateria(float x, float y, ALLEGRO_COLOR cor);
@@ -77,6 +84,11 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
                     float alpha_game_over, int opcao_game_over,
                     int modo_scanner, float tempo_scan, int elemento_foco_id, const bool *elemento_descoberto,
                     bool puzzle_eletrica_resolvido, bool terminal_sala9_aberto, bool mapa_estacao_aberto,
+                    bool tablet_deposito_aberto, bool terminal_central_aberto, bool protocolo_cancelado,
+                    int tentativas_cancelar_negado, float terminal_central_negado_timer,
+                    const char *terminal_central_input,
+                    const char terminal_central_historico[][128], const unsigned char *terminal_central_historico_tipo,
+                    int terminal_central_historico_total, int terminal_central_scroll,
                     int modo_contexto, int alvo_zoom_contexto, float progresso_zoom_contexto, const char *texto_fala_faxineiro,
                     bool mostrar_hitbox, ALLEGRO_FONT *fonte, float largura_camera, float altura_camera);
 
@@ -100,6 +112,7 @@ void desenhar_menu_tabela_periodica(int elemento_selecionado, int frame_anim,
                                     const bool *novo_na_tabela,
                                     bool mostrar_botao_reset,
                                     const Inimigo *anomalia,
-                                    ALLEGRO_FONT *fonte);
+                                    ALLEGRO_FONT *fonte,
+                                    const GameSprites *sprites);
 
 #endif

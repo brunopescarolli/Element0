@@ -38,7 +38,7 @@ void disparar_arma_jogador(Jogador *faxineiro, Projetil *projeteis, int max_proj
             faxineiro->barra_agua = 100.0f;
         } else {
             float player_top = (faxineiro->y + faxineiro->h / 2.0f) - faxineiro->body_h;
-            instanciar_texto_flutuante(textos, max_textos, faxineiro->x, player_top - 10.0f, "* sem água *", al_map_rgb(255, 255, 255));
+            instanciar_texto_flutuante(textos, max_textos, faxineiro->x, player_top - 10.0f, FALA_FLUTUANTE_SEM_AGUA, al_map_rgb(255, 255, 255));
             return;
         }
     }
@@ -134,7 +134,7 @@ void atualizar_soprador(Jogador *faxineiro, Soprador *soprador, bool atirando,
         } else {
             soprador->ativo = false;
             float player_top = (faxineiro->y + faxineiro->h / 2.0f) - faxineiro->body_h;
-            instanciar_texto_flutuante(textos, max_textos, faxineiro->x, player_top - 10.0f, "* sem bateria *", al_map_rgb(255, 255, 255));
+            instanciar_texto_flutuante(textos, max_textos, faxineiro->x, player_top - 10.0f, FALA_FLUTUANTE_SEM_BATERIA, al_map_rgb(255, 255, 255));
         }
     } else {
         soprador->ativo = false;
@@ -144,6 +144,10 @@ void atualizar_soprador(Jogador *faxineiro, Soprador *soprador, bool atirando,
 void atualizar_ima(Jogador *faxineiro, bool atirando, Inimigo *anomalia, int sala_atual,
                    Particula *particulas, int max_particulas,
                    TextoFlutuante *textos, int max_textos) {
+    if (anomalia && inimigo_preso_laboratorio(anomalia)) {
+        anomalia->sendo_atraido_ima = false;
+    }
+
     if (faxineiro->arma_equipada == ARMA_IMA && faxineiro->possui_ima && atirando) {
         if (faxineiro->barra_bateria <= 0.0f && faxineiro->bateria_qtd > 0) {
             faxineiro->bateria_qtd--;
@@ -165,12 +169,13 @@ void atualizar_ima(Jogador *faxineiro, bool atirando, Inimigo *anomalia, int sal
                 float vx = -dir_olhar * 1.8f;
                 float vy = -off_y * 0.08f;
                 ALLEGRO_COLOR cor_mag = (rand() % 2 == 0)
-                    ? al_map_rgb(90, 180, 255)
-                    : al_map_rgb(255, 85, 85);
+                    ? al_map_rgba(205, 210, 218, 85)
+                    : al_map_rgba(165, 170, 180, 65);
                 instanciar_particula(particulas, max_particulas, px, py, vx, vy, 12.0f, PARTICULA_CHOQUE, cor_mag, 2.0f);
             }
 
-            if (anomalia && anomalia->ativo && anomalia->sala_origem == sala_atual) {
+            if (anomalia && anomalia->ativo && anomalia->sala_origem == sala_atual &&
+                !inimigo_preso_laboratorio(anomalia)) {
                 DadosElemento dados_anom = tabela_periodica[anomalia->numero_atomico];
                 bool eh_magnetico = dados_anom.magnetico ||
                                     (anomalia->tipo_grupo_gameplay == GRUPO_GP_MAGNETICO) ||
@@ -247,11 +252,12 @@ void atualizar_ima(Jogador *faxineiro, bool atirando, Inimigo *anomalia, int sal
                 anomalia->sendo_atraido_ima = false;
             }
             float player_top = (faxineiro->y + faxineiro->h / 2.0f) - faxineiro->body_h;
-            instanciar_texto_flutuante(textos, max_textos, faxineiro->x, player_top - 10.0f, "* sem bateria *", al_map_rgb(255, 255, 255));
+            instanciar_texto_flutuante(textos, max_textos, faxineiro->x, player_top - 10.0f, FALA_FLUTUANTE_SEM_BATERIA, al_map_rgb(255, 255, 255));
         }
     } else {
         if (anomalia && anomalia->sendo_atraido_ima) {
-            if (faxineiro->arma_equipada == ARMA_IMA && faxineiro->possui_ima && !atirando && !faxineiro->morreu) {
+            if (!inimigo_preso_laboratorio(anomalia) &&
+                faxineiro->arma_equipada == ARMA_IMA && faxineiro->possui_ima && !atirando && !faxineiro->morreu) {
                 // Ao soltar o botão, o inimigo magnético que estava sendo puxado é arremessado na direção do olhar
                 float dir_olhar = (faxineiro->direcao_atual == DIR_DIREITA) ? 1.0f : -1.0f;
                 anomalia->vel_x_arremesso = dir_olhar * ELETRICA_IMA_FORCA_ARREMESSO_X;

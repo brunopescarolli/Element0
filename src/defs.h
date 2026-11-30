@@ -11,6 +11,7 @@
 #include <allegro5/allegro_primitives.h>
 #include <allegro5/allegro_image.h>
 #include <allegro5/allegro_font.h>
+#include "falas.h"
 
 #define LARGURA_JANELA 1920
 #define ALTURA_JANELA  1080
@@ -27,6 +28,8 @@
 #define MAX_BATERIA 3
 #define TOTAL_REFIS_MAPA 2
 #define TOTAL_BATERIAS_MAPA 3
+#define TOTAL_KITS_MEDICOS_MAPA 5
+#define ALA_MEDICA_SALA_ID 20
 
 #define GRAVIDADE 0.3
 #define FORCA_PULO -5.2
@@ -39,6 +42,29 @@
 #define ESTUFA_REFIL_1_X            345.0f
 #define ESTUFA_REFIL_2_X            375.0f
 #define ESTUFA_REFIL_Y              242.0f
+
+#define LAB_SOLIDOS_SALA_ID         7
+#define LAB_LIQUIDO_SALA_ID         13
+#define LAB_GASOSO_SALA_ID          16
+#define EVACUACAO_SALA_ID           18
+#define LAB_LIQUIDO_CAIXA_X1        85.0f
+#define LAB_LIQUIDO_CAIXA_Y1        40.0f
+#define LAB_LIQUIDO_CAIXA_X2        250.0f
+#define LAB_LIQUIDO_CAIXA_Y2        200.0f
+#define LAB_GASOSO_CAIXA_X1         220.0f
+#define LAB_GASOSO_CAIXA_Y1         70.0f
+#define LAB_GASOSO_CAIXA_X2         380.0f
+#define LAB_GASOSO_CAIXA_Y2         225.0f
+#define LAB_LIQUIDO_SPAWN_X         ((LAB_LIQUIDO_CAIXA_X1 + LAB_LIQUIDO_CAIXA_X2) * 0.5f)
+#define LAB_GASOSO_SPAWN_X          380.0f
+#define LAB_GASOSO_SPAWN_Y          100.0f
+#define LAB_GAS_VEL_FLUTUACAO       0.55f
+#define LAB_INIMIGO_LAB_ALTURA      30.0f
+#define LAB_LIQUIDO_BASE_MARGEM     3.0f
+#define LAB_INIMIGO_DETECCAO_VERTICAL 160.0f
+#define LAB_LIQUIDO_SPAWN_Y         (LAB_LIQUIDO_CAIXA_Y2 - LAB_LIQUIDO_BASE_MARGEM - (LAB_INIMIGO_LAB_ALTURA * 0.5f))
+#define LAB_INIMIGO_ALPHA           128
+#define LAB_OLHOS_ALPHA             204
 
 // ============================================================================
 // CONFIGURAÇÕES DA SALA 11 (FASE DA ELÉTRICA) - AJUSTE MANUAL RÁPIDO
@@ -75,6 +101,10 @@
 #define ELETRICA_IMA_VEL_ATRACAO            2.6f
 #define ELETRICA_IMA_FORCA_ARREMESSO_X      6.5f
 #define ELETRICA_IMA_FORCA_ARREMESSO_Y      (-2.8f)
+#define IMA_SPRITE_OFFSET_X                 12.0f
+#define IMA_CAMPO_LINHAS                    3
+#define IMA_CAMPO_ALPHA_BASE                22.0f
+#define IMA_CAMPO_ALPHA_OSC                 18.0f
 
 #define ELETRICA_BATERIA_W                  12.0f
 #define ELETRICA_BATERIA_H                  12.0f
@@ -158,9 +188,84 @@
 #define ELETRICA_INIMIGO_DETECCAO_VERTICAL  160.0f
 #define ELETRICA_INIMIGO_TEMPO_AGRO_FRAMES  300
 #define ELETRICA_ELETROCUTADO_DURACAO_SEG   3.0f
+#define ELETRICA_ELETROCUTADO_TEMP_MAX      1500.0f
 #define ELETRICA_INIMIGO_TEMPO_CHOQUE_SEG   ELETRICA_ELETROCUTADO_DURACAO_SEG
 #define ELETRICA_INIMIGO_COOLDOWN_CHOQUE    1.0f
 #define ELETRICA_CIRCUITO_ALTURA_DETECCAO   ELETRICA_CHOQUE_H
+#define ELETRICA_CHOQUE_EXPLOSAO_RAIO       90.0f
+#define ELETRICA_CHOQUE_EXPLOSAO_DANO_MAX   50.0f
+
+// ============================================================================
+// CONFIGURAÇÕES DA SALA 22 (DORMITÓRIOS) - PLATAFORMA E ESCADA CENTRALIZADA
+// Ajuste DORMITORIOS_PLAT_OFFSET_Y para subir (negativo) ou descer (positivo)
+// a plataforma e o topo da escada mantendo a base conectada ao chão (254.0f).
+// ============================================================================
+#define DORMITORIOS_SALA_ID                 22
+#define DORMITORIOS_CHAO_Y                  254.0f
+#define DORMITORIOS_BG_CAMINHO_1            "assets/sprites/background/dormitorio.png"
+#define DORMITORIOS_BG_CAMINHO_2            "assets/sprites/background/dormitorio.jpg"
+#define DORMITORIOS_BG_CAMINHO_3            "assets/sprites/dormitorio.png"
+#define DORMITORIOS_BG_CAMINHO_4            "assets/sprites/dormitorio.jpg"
+
+#define DORMITORIOS_PLAT_BASE_Y             150.0f
+#define DORMITORIOS_PLAT_OFFSET_Y           (-28.0f)
+#define DORMITORIOS_PLAT_X                  0.0f
+#define DORMITORIOS_PLAT_Y                  (DORMITORIOS_PLAT_BASE_Y + DORMITORIOS_PLAT_OFFSET_Y)
+#define DORMITORIOS_PLAT_W                  ((float)LARGURA_MAPA)
+#define DORMITORIOS_PLAT_H                  ELETRICA_PLAT_H
+#define DORMITORIOS_PLAT_ATRAVESSAVEL       true
+
+#define DORMITORIOS_ESCADA_W                ELETRICA_ESCADA_W
+#define DORMITORIOS_ESCADA_OFFSET_X         0.0f
+#define DORMITORIOS_ESCADA_TOPO_OFFSET_Y    0.0f
+#define DORMITORIOS_ESCADA_BASE_OFFSET_Y    0.0f
+#define DORMITORIOS_ESCADA_X                (DORMITORIOS_PLAT_X + ((DORMITORIOS_PLAT_W - DORMITORIOS_ESCADA_W) * 0.5f) + DORMITORIOS_ESCADA_OFFSET_X)
+#define DORMITORIOS_ESCADA_Y                (DORMITORIOS_PLAT_Y + DORMITORIOS_ESCADA_TOPO_OFFSET_Y)
+#define DORMITORIOS_ESCADA_BASE_Y           (DORMITORIOS_CHAO_Y + DORMITORIOS_ESCADA_BASE_OFFSET_Y)
+#define DORMITORIOS_ESCADA_H                (DORMITORIOS_ESCADA_BASE_Y - DORMITORIOS_ESCADA_Y)
+#define DORMITORIOS_ESCADA_DIRECAO          0
+
+// Aliases no singular para edição/referência rápida
+#define DORMITORIO_PLAT_BASE_Y              DORMITORIOS_PLAT_BASE_Y
+#define DORMITORIO_PLAT_OFFSET_Y            DORMITORIOS_PLAT_OFFSET_Y
+#define DORMITORIO_PLAT_X                   DORMITORIOS_PLAT_X
+#define DORMITORIO_PLAT_Y                   DORMITORIOS_PLAT_Y
+#define DORMITORIO_PLAT_W                   DORMITORIOS_PLAT_W
+#define DORMITORIO_PLAT_H                   DORMITORIOS_PLAT_H
+#define DORMITORIO_ESCADA_X                 DORMITORIOS_ESCADA_X
+#define DORMITORIO_ESCADA_Y                 DORMITORIOS_ESCADA_Y
+#define DORMITORIO_ESCADA_W                 DORMITORIOS_ESCADA_W
+#define DORMITORIO_ESCADA_H                 DORMITORIOS_ESCADA_H
+
+// ============================================================================
+// CONFIGURAÇÕES DA SALA 23 (BANHEIROS) - PLATAFORMA E ESCADA À DIREITA
+// ============================================================================
+#define BANHEIROS_SALA_ID                   23
+#define BANHEIROS_CHAO_Y                    254.0f
+#define BANHEIROS_BG_CAMINHO_1              "assets/sprites/background/banheiro.png"
+#define BANHEIROS_BG_CAMINHO_2              "assets/sprites/background/banheiro.jpg"
+#define BANHEIROS_BG_CAMINHO_3              "assets/sprites/banheiro.png"
+#define BANHEIROS_BG_CAMINHO_4              "assets/sprites/banheiro.jpg"
+
+#define BANHEIROS_PLAT_W                    ((float)LARGURA_MAPA)
+#define BANHEIROS_PLAT_H                    ELETRICA_PLAT_H
+#define BANHEIROS_PLAT_X                    (((float)LARGURA_MAPA - BANHEIROS_PLAT_W) * 0.5f)
+#define BANHEIROS_PLAT_Y                    ELETRICA_PLAT_Y
+#define BANHEIROS_PLAT_ATRAVESSAVEL         true
+
+#define BANHEIROS_ESCADA_W                  ELETRICA_ESCADA_W
+#define BANHEIROS_ESCADA_OFFSET_DIREITA     50.0f
+#define BANHEIROS_ESCADA_X                  (BANHEIROS_PLAT_X + BANHEIROS_PLAT_W - BANHEIROS_ESCADA_W - BANHEIROS_ESCADA_OFFSET_DIREITA)
+#define BANHEIROS_ESCADA_Y                  BANHEIROS_PLAT_Y
+#define BANHEIROS_ESCADA_H                  (BANHEIROS_CHAO_Y - BANHEIROS_PLAT_Y)
+#define BANHEIROS_ESCADA_DIRECAO            0
+
+// Kit Médico posicionado sobre a superfície da plataforma superior do Banheiro (Sala 23)
+#define BANHEIROS_MEDKIT_W                  12.0f
+#define BANHEIROS_MEDKIT_H                  12.0f
+#define BANHEIROS_MEDKIT_OFFSET_X           0.0f
+#define BANHEIROS_MEDKIT_X                  (BANHEIROS_PLAT_X + ((BANHEIROS_PLAT_W - BANHEIROS_MEDKIT_W) * 0.5f) + BANHEIROS_MEDKIT_OFFSET_X)
+#define BANHEIROS_MEDKIT_Y                  (BANHEIROS_PLAT_Y - BANHEIROS_MEDKIT_H)
 
 // Bloco Conjunto no HUB: Numeração dos Andares + Mini Mapa Interativo da Estação
 // Ajuste HUB_MAPA_BLOCO_OFFSET_X e HUB_MAPA_BLOCO_OFFSET_Y para mover todo o grupo junto
@@ -177,6 +282,37 @@
 #define MINI_MAPA_RAIO_PROMPT       28.0f
 #define MINI_MAPA_RAIO_ACAO         32.0f
 #define MINI_MAPA_RAIO_FECHAR       40.0f
+
+// Terminal da Central (Sala 21) - comunicacao Neuron/Terra e protocolo
+#define CENTRAL_SALA_ID                 21
+#define TERMINAL_CENTRAL_X              240.0f
+#define TERMINAL_CENTRAL_Y              216.0f
+#define TERMINAL_CENTRAL_TELA_X1        231.0f
+#define TERMINAL_CENTRAL_TELA_Y1        220.0f
+#define TERMINAL_CENTRAL_TELA_X2        249.0f
+#define TERMINAL_CENTRAL_TELA_Y2        232.0f
+#define TERMINAL_CENTRAL_RAIO_PROMPT    28.0f
+#define TERMINAL_CENTRAL_RAIO_ACAO      32.0f
+#define TERMINAL_CENTRAL_RAIO_FECHAR    40.0f
+// Layout 2/3 chat principal + 1/3 SecurityAI (modal Central)
+#define TERMINAL_CENTRAL_MODAL_X1       16.0f
+#define TERMINAL_CENTRAL_MODAL_Y1       30.0f
+#define TERMINAL_CENTRAL_MODAL_X2       464.0f
+#define TERMINAL_CENTRAL_MODAL_Y2       256.0f
+#define TERMINAL_CENTRAL_SPLIT_X        312.0f
+#define TERMINAL_CENTRAL_INPUT_MAX      48
+#define TERMINAL_CENTRAL_INPUT_X1       24.0f
+#define TERMINAL_CENTRAL_INPUT_Y1       232.0f
+#define TERMINAL_CENTRAL_INPUT_X2       296.0f
+#define TERMINAL_CENTRAL_INPUT_Y2       248.0f
+#define TERMINAL_CENTRAL_BTN_X1         320.0f
+#define TERMINAL_CENTRAL_BTN_Y1         232.0f
+#define TERMINAL_CENTRAL_BTN_X2         456.0f
+#define TERMINAL_CENTRAL_BTN_Y2         248.0f
+#define TERMINAL_CENTRAL_MAX_LINHAS     64
+#define TERMINAL_CENTRAL_LINHA_MAX      128
+#define TERMINAL_CENTRAL_SCROLLBAR_W    6.0f
+#define TERMINAL_CENTRAL_FONTE_ESCALA   0.80f
 
 // ============================================================================
 // CONFIGURAÇÕES DA CUTSCENE DE ABERTURA (Fáceis de ajustar manualmente)
@@ -273,6 +409,7 @@ static inline int obter_andar_hub(int sala) {
 #define TEMP_JOGADOR 36.0
 #define PONTO_DRAPER 525.0f
 #define TEMP_INDETERMINADA 99999.0
+#define TEMP_INDETERMINADA_CSV 999999.0f
 #define MAX_ELEMENTOS 118
 
 enum GameState {
@@ -344,6 +481,22 @@ enum AlvoZoomContexto {
 #define SALA1_INIMIGO_SPAWN_CHAO_Y    254.0f
 #define SALA1_INIMIGO_SPAWN_Y         (SALA1_INIMIGO_SPAWN_CHAO_Y - 15.0f)
 
+// Sala 4 (Depósito Químico): Cápsula de Decaimento Nuclear e Tablet Caído no Chão
+#define DEPOSITO_SALA_ID              4
+#define DEPOSITO_CHAO_Y               254.0f
+#define DEPOSITO_TABLET_X             215.0f
+#define DEPOSITO_TABLET_Y             DEPOSITO_CHAO_Y
+#define DEPOSITO_TABLET_W             8.0f
+#define DEPOSITO_TABLET_H             6.0f
+#define DEPOSITO_TABLET_RAIO_PROMPT   28.0f
+#define DEPOSITO_TABLET_RAIO_ACAO     32.0f
+#define DEPOSITO_TABLET_RAIO_FECHAR   40.0f
+#define DEPOSITO_CAPSULA_X            260.0f
+#define DEPOSITO_CAPSULA_W            10.0f
+#define DEPOSITO_CAPSULA_H            10.0f
+#define DEPOSITO_CAPSULA_Y            (DEPOSITO_CHAO_Y - (DEPOSITO_CAPSULA_H * 0.5f))
+#define DEPOSITO_CAPSULA_RAD_POR_SEG  25.0f
+
 // Configurações visuais do balão de fala do faxineiro (escala da fonte e bloco compacto)
 #define BALAO_FALA_ESCALA_FONTE       0.5f
 #define BALAO_FALA_LARGURA_MAX_TEXTO  64.0f
@@ -372,6 +525,7 @@ enum AlvoZoomContexto {
 #define SCANNER_MENU_ITEM_GAP 1.5f
 #define SCANNER_MENU_ITEM_W (SCANNER_PAINEL_W - 8.0f)
 #define SCANNER_MENU_ITEM_X (SCANNER_PAINEL_X + 4.0f)
+#define SCANNER_TEMPO_AUTO_FECHAR_SEG 10.0f
 
 enum TipoProjetil { PROJETIL_AGUA, PROJETIL_FOGO, PROJETIL_NORMAL };
 enum TipoArma { ARMA_NENHUMA = -1, ARMA_MOP = 0, ARMA_SOPRADOR = 1, ARMA_IMA = 2 };
@@ -658,5 +812,11 @@ typedef struct {
     float vel_x_arremesso;
     bool preso_topo_escada;
 } Inimigo;
+
+static inline bool inimigo_preso_laboratorio(const Inimigo *inimigo) {
+    return inimigo != NULL &&
+           (inimigo->sala_origem == LAB_LIQUIDO_SALA_ID ||
+            inimigo->sala_origem == LAB_GASOSO_SALA_ID);
+}
 
 #endif
