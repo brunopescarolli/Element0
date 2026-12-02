@@ -22,6 +22,137 @@ static ALLEGRO_BITMAP *carregar_sprite_seguro(const char *caminho) {
     return sprite;
 }
 
+static ALLEGRO_BITMAP *carregar_bitmap_fallback2(const char *caminho1, const char *caminho2) {
+    ALLEGRO_BITMAP *bmp = al_load_bitmap(caminho1);
+    if (!bmp && caminho2) bmp = al_load_bitmap(caminho2);
+    if (!bmp) printf("Aviso: Nao foi possivel carregar background ('%s'). Usando placeholder.\n", caminho1);
+    return bmp;
+}
+
+static ALLEGRO_BITMAP *carregar_bitmap_fallback4(const char *c1, const char *c2, const char *c3, const char *c4) {
+    ALLEGRO_BITMAP *bmp = al_load_bitmap(c1);
+    if (!bmp && c2) bmp = al_load_bitmap(c2);
+    if (!bmp && c3) bmp = al_load_bitmap(c3);
+    if (!bmp && c4) bmp = al_load_bitmap(c4);
+    if (!bmp) printf("Aviso: Nao foi possivel carregar background ('%s'). Usando placeholder.\n", c1);
+    return bmp;
+}
+
+static void garantir_bg_estacao(Game *game) {
+    if (!game) return;
+    if (!game->sprites.bg_estacao) game->sprites.bg_estacao = carregar_sprite_seguro("assets/sprites/background/estacao.png");
+    if (!game->sprites.bg_estacao2) game->sprites.bg_estacao2 = carregar_sprite_seguro("assets/sprites/background/estacao2.png");
+}
+
+static void liberar_bg_estacao(Game *game) {
+    if (!game) return;
+    if (game->sprites.bg_estacao) { al_destroy_bitmap(game->sprites.bg_estacao); game->sprites.bg_estacao = NULL; }
+    if (game->sprites.bg_estacao2) { al_destroy_bitmap(game->sprites.bg_estacao2); game->sprites.bg_estacao2 = NULL; }
+}
+
+static void garantir_bg_hub(Game *game) {
+    if (!game) return;
+    if (!game->sprites.bg_hub) game->sprites.bg_hub = carregar_sprite_seguro("assets/sprites/background/hub.png");
+}
+
+static void garantir_bg_escadaria(Game *game) {
+    if (!game) return;
+    if (!game->sprites.bg_escadaria) {
+        game->sprites.bg_escadaria = carregar_sprite_seguro("assets/sprites/background/escadaria.jpg");
+        if (!game->sprites.bg_escadaria) {
+            fprintf(stderr, "ERRO: Imagem 'assets/sprites/background/escadaria.jpg' nao foi encontrada!\n");
+        }
+    }
+}
+
+static void garantir_background_sala(Game *game, int sala) {
+    if (!game || sala < 0 || sala >= MAX_SALAS) return;
+    if (sala >= 26 && sala <= 30) { garantir_bg_escadaria(game); return; }
+    if (sala_eh_hub(sala)) { garantir_bg_hub(game); return; }
+    if (game->sprites.backgrounds[sala]) return;
+
+    switch (sala) {
+        case 0:
+            game->sprites.backgrounds[0] = carregar_bitmap_fallback2(
+                "assets/sprites/background/fundo_0.png", "assets/sprites/background/limpeza.png");
+            break;
+        case 1:
+            game->sprites.backgrounds[1] = carregar_bitmap_fallback2(
+                "assets/sprites/background/armazem.png", "assets/sprites/background/fundo_1.png");
+            break;
+        case 4:
+            game->sprites.backgrounds[4] = carregar_bitmap_fallback2(
+                "assets/sprites/background/deposito.jpg", NULL);
+            break;
+        case 9:
+            game->sprites.backgrounds[9] = carregar_bitmap_fallback2(
+                "assets/sprites/background/carga.jpg", NULL);
+            break;
+        case 10:
+            game->sprites.backgrounds[10] = carregar_bitmap_fallback2(
+                "assets/sprites/background/estufa.jpg", NULL);
+            break;
+        case 11:
+            game->sprites.backgrounds[11] = carregar_bitmap_fallback4(
+                ELETRICA_BG_CAMINHO_1, ELETRICA_BG_CAMINHO_2, ELETRICA_BG_CAMINHO_3, NULL);
+            break;
+        case 7:
+            game->sprites.backgrounds[7] = carregar_sprite_seguro("assets/sprites/background/lab_solido.jpg");
+            if (!game->sprites.backgrounds[7]) {
+                game->sprites.backgrounds[7] = carregar_sprite_seguro("assets/sprites/background/lab_liquido.jpg");
+            }
+            break;
+        case 13:
+            game->sprites.backgrounds[13] = carregar_sprite_seguro("assets/sprites/background/lab_liquido.jpg");
+            break;
+        case 16:
+            game->sprites.backgrounds[16] = carregar_sprite_seguro("assets/sprites/background/lab_gasoso.jpg");
+            break;
+        case 20:
+            game->sprites.backgrounds[20] = carregar_bitmap_fallback2(
+                ALA_MEDICA_BG_CAMINHO_1, ALA_MEDICA_BG_CAMINHO_2);
+            break;
+        case 22:
+            game->sprites.backgrounds[22] = carregar_bitmap_fallback4(
+                DORMITORIOS_BG_CAMINHO_1, DORMITORIOS_BG_CAMINHO_2,
+                DORMITORIOS_BG_CAMINHO_3, DORMITORIOS_BG_CAMINHO_4);
+            break;
+        case 23:
+            game->sprites.backgrounds[23] = carregar_bitmap_fallback4(
+                BANHEIROS_BG_CAMINHO_1, BANHEIROS_BG_CAMINHO_2,
+                BANHEIROS_BG_CAMINHO_3, BANHEIROS_BG_CAMINHO_4);
+            break;
+        default:
+            break;
+    }
+}
+
+static void liberar_backgrounds_nao_usados(Game *game, int sala_atual, int sala_preload) {
+    if (!game) return;
+    for (int i = 0; i < MAX_SALAS; i++) {
+        if (i == sala_atual || i == sala_preload) continue;
+        if (game->sprites.backgrounds[i]) {
+            al_destroy_bitmap(game->sprites.backgrounds[i]);
+            game->sprites.backgrounds[i] = NULL;
+        }
+    }
+    bool precisa_hub = sala_eh_hub(sala_atual) || sala_eh_hub(sala_preload);
+    bool precisa_esc = (sala_atual >= 26 && sala_atual <= 30) || (sala_preload >= 26 && sala_preload <= 30);
+    if (!precisa_hub && game->sprites.bg_hub) { al_destroy_bitmap(game->sprites.bg_hub); game->sprites.bg_hub = NULL; }
+    if (!precisa_esc && game->sprites.bg_escadaria) { al_destroy_bitmap(game->sprites.bg_escadaria); game->sprites.bg_escadaria = NULL; }
+}
+
+static void garantir_backgrounds_transicao(Game *game) {
+    if (!game) return;
+    garantir_background_sala(game, game->sala_atual);
+    if (game->estado_fade > 0) {
+        garantir_background_sala(game, game->proxima_sala);
+        liberar_backgrounds_nao_usados(game, game->sala_atual, game->proxima_sala);
+    } else {
+        liberar_backgrounds_nao_usados(game, game->sala_atual, -1);
+    }
+}
+
 static void resetar_timer_inatividade_scanner(Game *game) {
     if (!game) return;
     game->timer_inatividade_scanner = 0.0f;
@@ -622,6 +753,7 @@ static void iniciar_cutscene_abertura(Game *game) {
     game->esc_bloqueado_pos_cutscene = false;
     game->faxineiro.alpha_spawn = 0.0f;
     game->input = (Input){0.0f, false, false, false, false, false, false, false};
+    garantir_bg_estacao(game);
     game->estado_jogo = ESTADO_CUTSCENE_ABERTURA;
 }
 
@@ -674,21 +806,12 @@ static void finalizar_cutscene_abertura(Game *game) {
         game->terminal_central_historico[tch][0] = '\0';
         game->terminal_central_historico_tipo[tch] = 0;
     }
-    game->terminal_central_input[0] = '\0';
-    game->terminal_central_historico_total = 0;
-    game->terminal_central_scroll = 0;
-    game->terminal_central_scroll_drag = false;
-    game->terminal_central_scroll_drag_dy = 0.0f;
-    game->terminal_central_resposta_pendente = false;
-    game->terminal_central_resposta_timer = 0.0f;
-    for (int tch = 0; tch < TERMINAL_CENTRAL_MAX_LINHAS; tch++) {
-        game->terminal_central_historico[tch][0] = '\0';
-        game->terminal_central_historico_tipo[tch] = 0;
-    }
     game->input = (Input){0.0f, false, false, false, false, false, false, false};
 
     game->cutscene_timer_skip = 0.0f;
     game->esc_bloqueado_pos_cutscene = al_key_down(&kbd, ALLEGRO_KEY_ESCAPE);
+    liberar_bg_estacao(game);
+    garantir_background_sala(game, 0);
     game->estado_jogo = ESTADO_JOGANDO;
 }
 
@@ -965,6 +1088,10 @@ bool game_init(Game *game) {
     for (int i = 0; i < MAX_SALAS; i++) {
         game->sprites.backgrounds[i] = NULL;
     }
+    game->sprites.bg_hub = NULL;
+    game->sprites.bg_estacao = NULL;
+    game->sprites.bg_estacao2 = NULL;
+    game->sprites.bg_escadaria = NULL;
     game->sprites.sprite_gasoso_normal = NULL;
     game->sprites.sprite_gasoso_bre = NULL;
     game->sprites.sprite_golem_termossensivel_5 = NULL;
@@ -981,108 +1108,7 @@ bool game_init(Game *game) {
     game->sprites.sprite_reativo_agua_bre = NULL;
     game->sprites.sprite_metal = NULL;
 
-    // Sala 0: Limpeza
-    game->sprites.backgrounds[0] = al_load_bitmap("assets/sprites/background/fundo_0.png");
-    if (!game->sprites.backgrounds[0]) game->sprites.backgrounds[0] = al_load_bitmap("assets/sprites/background/limpeza.png");
-    if (!game->sprites.backgrounds[0]) {
-        printf("Aviso: Nao foi possivel carregar background de limpeza ('assets/sprites/background/fundo_0.png'). Usando placeholder.\n");
-    }
-
-    // Sala 1: Armazem geral
-    game->sprites.backgrounds[1] = al_load_bitmap("assets/sprites/background/armazem.png");
-    if (!game->sprites.backgrounds[1]) game->sprites.backgrounds[1] = al_load_bitmap("assets/sprites/background/fundo_1.png");
-    if (!game->sprites.backgrounds[1]) {
-        printf("Aviso: Nao foi possivel carregar background de armazem ('assets/sprites/background/armazem.png'). Usando placeholder.\n");
-    }
-
-    // Sala 4: Deposito quimico
-    game->sprites.backgrounds[4] = al_load_bitmap("assets/sprites/background/deposito.jpg");
-    if (!game->sprites.backgrounds[4]) {
-        printf("Aviso: Nao foi possivel carregar background de deposito ('assets/sprites/background/deposito.jpg'). Usando placeholder.\n");
-    }
-
-    // Sala 9: Entrada/saida de carga
-    game->sprites.backgrounds[9] = al_load_bitmap("assets/sprites/background/carga.jpg");
-    if (!game->sprites.backgrounds[9]) {
-        printf("Aviso: Nao foi possivel carregar background de carga ('assets/sprites/background/carga.jpg'). Usando placeholder.\n");
-    }
-
-    // Sala 10: Estufa / Reciclagem
-    game->sprites.backgrounds[10] = al_load_bitmap("assets/sprites/background/estufa.jpg");
-    if (!game->sprites.backgrounds[10]) {
-        printf("Aviso: Nao foi possivel carregar background de estufa ('assets/sprites/background/estufa.jpg'). Usando placeholder.\n");
-    }
-
-    // Sala 11: Eletrica
-    game->sprites.backgrounds[ELETRICA_SALA_ID] = al_load_bitmap(ELETRICA_BG_CAMINHO_1);
-    if (!game->sprites.backgrounds[ELETRICA_SALA_ID]) {
-        game->sprites.backgrounds[ELETRICA_SALA_ID] = al_load_bitmap(ELETRICA_BG_CAMINHO_2);
-    }
-    if (!game->sprites.backgrounds[ELETRICA_SALA_ID]) {
-        game->sprites.backgrounds[ELETRICA_SALA_ID] = al_load_bitmap(ELETRICA_BG_CAMINHO_3);
-    }
-    if (!game->sprites.backgrounds[ELETRICA_SALA_ID]) {
-        printf("Aviso: Nao foi possivel carregar background de eletrica ('%s'). Usando placeholder.\n", ELETRICA_BG_CAMINHO_1);
-    }
-
-    game->sprites.backgrounds[LAB_SOLIDOS_SALA_ID] =
-        carregar_sprite_seguro("assets/sprites/background/lab_solido.jpg");
-    if (!game->sprites.backgrounds[LAB_SOLIDOS_SALA_ID]) {
-        game->sprites.backgrounds[LAB_SOLIDOS_SALA_ID] =
-            carregar_sprite_seguro("assets/sprites/background/lab_liquido.jpg");
-    }
-    game->sprites.backgrounds[LAB_LIQUIDO_SALA_ID] =
-        carregar_sprite_seguro("assets/sprites/background/lab_liquido.jpg");
-    game->sprites.backgrounds[LAB_GASOSO_SALA_ID] =
-        carregar_sprite_seguro("assets/sprites/background/lab_gasoso.jpg");
-
-    game->sprites.backgrounds[ALA_MEDICA_SALA_ID] = al_load_bitmap(ALA_MEDICA_BG_CAMINHO_1);
-    if (!game->sprites.backgrounds[ALA_MEDICA_SALA_ID]) {
-        game->sprites.backgrounds[ALA_MEDICA_SALA_ID] = al_load_bitmap(ALA_MEDICA_BG_CAMINHO_2);
-    }
-    if (!game->sprites.backgrounds[ALA_MEDICA_SALA_ID]) {
-        printf("Aviso: Nao foi possivel carregar background da Ala Medica ('%s'). Usando placeholder.\n", ALA_MEDICA_BG_CAMINHO_1);
-    }
-
-    // Sala 22: Dormitorios
-    game->sprites.backgrounds[DORMITORIOS_SALA_ID] = al_load_bitmap(DORMITORIOS_BG_CAMINHO_1);
-    if (!game->sprites.backgrounds[DORMITORIOS_SALA_ID]) {
-        game->sprites.backgrounds[DORMITORIOS_SALA_ID] = al_load_bitmap(DORMITORIOS_BG_CAMINHO_2);
-    }
-    if (!game->sprites.backgrounds[DORMITORIOS_SALA_ID]) {
-        game->sprites.backgrounds[DORMITORIOS_SALA_ID] = al_load_bitmap(DORMITORIOS_BG_CAMINHO_3);
-    }
-    if (!game->sprites.backgrounds[DORMITORIOS_SALA_ID]) {
-        game->sprites.backgrounds[DORMITORIOS_SALA_ID] = al_load_bitmap(DORMITORIOS_BG_CAMINHO_4);
-    }
-    if (!game->sprites.backgrounds[DORMITORIOS_SALA_ID]) {
-        printf("Aviso: Nao foi possivel carregar background de dormitorio ('%s'). Usando placeholder.\n", DORMITORIOS_BG_CAMINHO_1);
-    }
-
-    // Sala 23: Banheiros
-    game->sprites.backgrounds[BANHEIROS_SALA_ID] = al_load_bitmap(BANHEIROS_BG_CAMINHO_1);
-    if (!game->sprites.backgrounds[BANHEIROS_SALA_ID]) {
-        game->sprites.backgrounds[BANHEIROS_SALA_ID] = al_load_bitmap(BANHEIROS_BG_CAMINHO_2);
-    }
-    if (!game->sprites.backgrounds[BANHEIROS_SALA_ID]) {
-        game->sprites.backgrounds[BANHEIROS_SALA_ID] = al_load_bitmap(BANHEIROS_BG_CAMINHO_3);
-    }
-    if (!game->sprites.backgrounds[BANHEIROS_SALA_ID]) {
-        game->sprites.backgrounds[BANHEIROS_SALA_ID] = al_load_bitmap(BANHEIROS_BG_CAMINHO_4);
-    }
-    if (!game->sprites.backgrounds[BANHEIROS_SALA_ID]) {
-        printf("Aviso: Nao foi possivel carregar background de banheiro ('%s'). Usando placeholder.\n", BANHEIROS_BG_CAMINHO_1);
-    }
-
-    // Background dos HUBs (Halls centrais de descanso/elevador)
-    game->sprites.bg_hub = carregar_sprite_seguro("assets/sprites/background/hub.png");
-    game->sprites.bg_estacao = carregar_sprite_seguro("assets/sprites/background/estacao.png");
-    game->sprites.bg_estacao2 = carregar_sprite_seguro("assets/sprites/background/estacao2.png");
-
-    game->sprites.bg_escadaria = carregar_sprite_seguro("assets/sprites/background/escadaria.jpg");
-    if (!game->sprites.bg_escadaria) {
-        fprintf(stderr, "ERRO: Imagem 'assets/sprites/background/escadaria.jpg' nao foi encontrada!\n");
-    }
+    /* Backgrounds pesados: lazy-load sob demanda (sala atual / destino em fade / cutscene). */
 
     game->sprites.sprite_porta_fechada = al_load_bitmap("assets/sprites/background/door_closed.png");
     game->sprites.sprite_porta_meio = al_load_bitmap("assets/sprites/background/door_open1.png");
@@ -1472,6 +1498,8 @@ bool game_init(Game *game) {
     game->tutorial_ima_feito = false;
     game->colisoes_preso_escadaria5 = 0;
 
+    garantir_background_sala(game, game->sala_atual);
+
     memset(&game->anomalia, 0, sizeof(Inimigo));
     game->anomalia.w = 40.0f;
     game->anomalia.h = 30.0f;
@@ -1807,6 +1835,7 @@ void game_run(Game *game) {
                                               &game->inimigo_lab_solidos, &game->inimigo_ala_medica, &game->inimigo_banheiro,
                                               &game->puzzle_eletrica_resolvido, game->descoberto_global, game->descobridor_global, game->novo_na_tabela, game->descoberto_run)) {
                                 normalizar_consumiveis_carregados(game);
+                                garantir_background_sala(game, game->sala_atual);
                                 printf("[SCAN-DBG] CONTINUAR (teclado) depois: global=%d run=%d novo=%d\n",
                                        scan_dbg_conta(game->descoberto_global), scan_dbg_conta(game->descoberto_run),
                                        scan_dbg_conta(game->novo_na_tabela));
@@ -2398,6 +2427,7 @@ void game_run(Game *game) {
                                                   &game->inimigo_lab_solidos, &game->inimigo_ala_medica, &game->inimigo_banheiro,
                                                   &game->puzzle_eletrica_resolvido, game->descoberto_global, game->descobridor_global, game->novo_na_tabela, game->descoberto_run)) {
                                     normalizar_consumiveis_carregados(game);
+                                    garantir_background_sala(game, game->sala_atual);
                                     printf("[SCAN-DBG] CONTINUAR (mouse) depois: global=%d run=%d novo=%d\n",
                                            scan_dbg_conta(game->descoberto_global), scan_dbg_conta(game->descoberto_run),
                                            scan_dbg_conta(game->novo_na_tabela));
@@ -2655,13 +2685,17 @@ void game_run(Game *game) {
                 }
 
                 if (game->estado_fade == 1) {
+                    garantir_background_sala(game, game->proxima_sala);
                     game->alpha_fade += 15;
                     if (game->alpha_fade >= 255) { game->alpha_fade = 255; game->estado_fade = 2; game->timer_fade = 0; }
                 }
                 else if (game->estado_fade == 2) {
+                    garantir_background_sala(game, game->proxima_sala);
                     game->timer_fade++;
                     if (game->timer_fade == 30) {
                         game->sala_atual = game->proxima_sala;
+                        garantir_background_sala(game, game->sala_atual);
+                        liberar_backgrounds_nao_usados(game, game->sala_atual, -1);
                         if (game->sala_atual == ESTUFA_SALA_ID) {
                             configurar_refil_estufa(game);
                             if (!game->inimigo_estufa.ativo || game->inimigo_estufa.numero_atomico <= 0) {
@@ -2696,8 +2730,13 @@ void game_run(Game *game) {
                 }
                 else if (game->estado_fade == 3) {
                     game->alpha_fade -= 15;
-                    if (game->alpha_fade <= 0) { game->alpha_fade = 0; game->estado_fade = 0; }
+                    if (game->alpha_fade <= 0) {
+                        game->alpha_fade = 0;
+                        game->estado_fade = 0;
+                        liberar_backgrounds_nao_usados(game, game->sala_atual, -1);
+                    }
                 }
+                garantir_backgrounds_transicao(game);
 
                 float dt_ctx = 1.0f / (float)FPS;
                 if (game->modo_contexto == CONTEXTO_SALA1_ZOOM_SCAN ||
