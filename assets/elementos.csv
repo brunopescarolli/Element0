@@ -32,7 +32,7 @@ Numero_Atomico,Simbolo,Nome,Periodo,Grupo_Familia,Categoria,Estado_Fisico_20C,Ma
 30,Zn,Zinco,4,Metais de Transição,Metal,Sólido,Não,Não,419.5,907.0,60,Sim,Metal_Baixa_Fusao,Resfriamento,155,185,215
 31,Ga,Gálio,4,Metais Pós-Transição,Metal,Sólido,Não,Não,29.8,2400.0,80,Sim,Metal_Termossensivel_Fase1,Resfriamento,155,195,245
 32,Ge,Germânio,4,Metaloides,Metaloide,Sólido,Não,Não,938.3,2833.0,100,Sim,Refratario_Blindado,Resfriamento,145,165,185
-33,As,Arsênio,4,Metaloides,Metaloide,Sólido,Não,Não,817.0,615.0,80,Sim,Estrutural_Condutor,Resfriamento,155,165,135
+33,As,Arsênio,4,Metaloides,Metaloide,Sólido,Não,Não,999999.0,615.0,80,Sim,Estrutural_Condutor,Resfriamento,155,165,135
 34,Se,Selênio,4,Não-Metais Reativos,Não-metal,Sólido,Não,Não,221.0,685.0,80,Sim,Metal_Baixa_Fusao,Resfriamento,215,95,75
 35,Br,Bromo,4,Halogênios,Não-metal,Líquido,Não,Não,-7.2,58.8,80,Sim,Liquido,Nuvem Acida,185,65,45
 36,Kr,Criptônio,4,Gases Nobres,Não-metal,Gasoso,Não,Não,-157.4,-153.4,10,Sim,Gas,Empurrao Gasoso,120,245,185

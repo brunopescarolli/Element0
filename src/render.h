@@ -18,6 +18,7 @@ typedef struct {
     ALLEGRO_BITMAP *sprite_escada_vertical;
     ALLEGRO_BITMAP *sprite_prop1;
     ALLEGRO_BITMAP *sprite_prop2;
+    ALLEGRO_BITMAP *sprite_prop3;
     ALLEGRO_BITMAP *sprite_choque;
     ALLEGRO_BITMAP *sprite_choque2;
     ALLEGRO_BITMAP *sprite_bateria;
@@ -42,6 +43,18 @@ typedef struct {
     ALLEGRO_BITMAP *sprite_tablet;
     ALLEGRO_BITMAP *sprite_gasoso_normal;
     ALLEGRO_BITMAP *sprite_gasoso_bre;
+    ALLEGRO_BITMAP *sprite_golem_termossensivel_5;
+    ALLEGRO_BITMAP *sprite_golem_termossensivel_5_bre;
+    ALLEGRO_BITMAP *sprite_radioativo_fissil;
+    ALLEGRO_BITMAP *sprite_radioativo_fissil_bre;
+    ALLEGRO_BITMAP *sprite_estrutural_condutor;
+    ALLEGRO_BITMAP *sprite_estrutural_condutor_bre;
+    ALLEGRO_BITMAP *sprite_magnetico;
+    ALLEGRO_BITMAP *sprite_magnetico_bre;
+    ALLEGRO_BITMAP *sprite_metal_baixa_fusao;
+    ALLEGRO_BITMAP *sprite_metal_baixa_fusao_bre;
+    ALLEGRO_BITMAP *sprite_reativo_agua;
+    ALLEGRO_BITMAP *sprite_reativo_agua_bre;
     ALLEGRO_BITMAP *sprite_boss;
     ALLEGRO_BITMAP *sprite_boss_bre;
     ALLEGRO_BITMAP *sprite_metal;

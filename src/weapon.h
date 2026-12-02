@@ -9,6 +9,7 @@ void atualizar_soprador(Jogador *faxineiro, Soprador *soprador, bool atirando,
                         Particula *particulas, int max_particulas,
                         TextoFlutuante *textos, int max_textos);
 void atualizar_ima(Jogador *faxineiro, bool atirando, Inimigo *anomalia, int sala_atual,
+                   Coletavel *baterias, int total_baterias,
                    Particula *particulas, int max_particulas,
                    TextoFlutuante *textos, int max_textos);
 void atualizar_projeteis(Projetil *projeteis, int max_proj, int sala_atual,

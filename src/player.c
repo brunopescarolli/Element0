@@ -16,6 +16,7 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
                        bool puzzle_eletrica_resolvido, bool *terminal_sala9_aberto, bool *mapa_estacao_aberto,
                        bool *tablet_deposito_aberto, bool *terminal_central_aberto, bool protocolo_cancelado) {
 
+    (void)protocolo_cancelado;
     if (*estado_fade != 0) return;
 
     float limite_min_x = (*sala_atual == 10) ? ESTUFA_PAREDE_INVISIVEL_X : 0.0f;
@@ -102,7 +103,7 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
         faxineiro->vel_y += GRAVIDADE;
         faxineiro->y += faxineiro->vel_y;
         faxineiro->no_chao = false;
-        resolve_platform_collisions(faxineiro->x, &faxineiro->y, faxineiro->w, faxineiro->h, &faxineiro->vel_y, &faxineiro->no_chao, *sala_atual, plataformas, total_plat, false);
+        resolve_platform_collisions(faxineiro->x, &faxineiro->y, faxineiro->w, faxineiro->h, &faxineiro->vel_y, &faxineiro->no_chao, *sala_atual, plataformas, total_plat, false, false);
         resolve_ladder_collisions(faxineiro->x, &faxineiro->y, faxineiro->w, faxineiro->h, &faxineiro->vel_y, &faxineiro->no_chao, 0.0f, *sala_atual, escadas, total_escadas, false);
         if (faxineiro->y + faxineiro->h / 2.0 > ALTURA_MAPA) {
             faxineiro->y = ALTURA_MAPA - (faxineiro->h / 2.0);
@@ -343,20 +344,11 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
                 : (esc.y + faxineiro->body_h - (faxineiro->h / 2.0f));
             float max_y = esc.y + esc.h - (faxineiro->h / 2.0f);
 
-            // Escadaria 04 (Sala 29): Verifica se o inimigo magnético está bloqueando o topo da escada
+            // Escadaria 04 (Sala 29): inimigo magnetico preso no topo bloqueia o topo, mas nao impede subida pela escada
             bool topo_escada4_bloqueado = false;
-            if (*sala_atual == 29 && anomalia && anomalia->ativo && anomalia->sala_origem == 29) {
-                bool ocupa_topo = anomalia->preso_topo_escada ||
-                                  (anomalia->x + anomalia->w / 2.0f > 60.0f &&
-                                   anomalia->x - anomalia->w / 2.0f < 100.0f &&
-                                   anomalia->y - anomalia->h / 2.0f < 55.0f);
-                if (ocupa_topo) {
-                    topo_escada4_bloqueado = true;
-                    float limite_abaixo_inimigo = (anomalia->y + anomalia->h / 2.0f) + faxineiro->body_h - (faxineiro->h / 2.0f) + 2.0f;
-                    if (min_y < limite_abaixo_inimigo) {
-                        min_y = limite_abaixo_inimigo;
-                    }
-                }
+            if (*sala_atual == 29 && anomalia && anomalia->ativo && anomalia->sala_origem == 29 &&
+                anomalia->preso_topo_escada) {
+                topo_escada4_bloqueado = true;
             }
 
             if (faxineiro->y <= min_y) {
@@ -434,7 +426,9 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
             }
         }
 
-        faxineiro->x = futuro_x;
+        if (!colisao_prop3_banheiro_ativo(futuro_x, faxineiro->y, faxineiro->w, faxineiro->h, *sala_atual, false)) {
+            faxineiro->x = futuro_x;
+        }
         if (input->eixo_x > 0) faxineiro->direcao_atual = DIR_DIREITA; else if (input->eixo_x < 0) faxineiro->direcao_atual = DIR_ESQUERDA;
 
         if (faxineiro->x - faxineiro->body_w / 2 < limite_min_x) faxineiro->x = limite_min_x + faxineiro->body_w / 2;
@@ -447,7 +441,7 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
 
         // Resolução de colisões com plataformas e escadas (respeitando o grace timer de descida com S)
         bool ignorar_plat_atravessavel = input->acao_descer || (faxineiro->timer_atravessar_plat > 0);
-        resolve_platform_collisions(faxineiro->x, &faxineiro->y, faxineiro->w, faxineiro->h, &faxineiro->vel_y, &faxineiro->no_chao, *sala_atual, plataformas, total_plat, ignorar_plat_atravessavel);
+        resolve_platform_collisions(faxineiro->x, &faxineiro->y, faxineiro->w, faxineiro->h, &faxineiro->vel_y, &faxineiro->no_chao, *sala_atual, plataformas, total_plat, ignorar_plat_atravessavel, false);
         resolve_ladder_collisions(faxineiro->x, &faxineiro->y, faxineiro->w, faxineiro->h, &faxineiro->vel_y, &faxineiro->no_chao, input->eixo_x, *sala_atual, escadas, total_escadas, ignorar_plat_atravessavel);
 
         if (faxineiro->y + faxineiro->h / 2.0 > ALTURA_MAPA) {
@@ -526,7 +520,7 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
                 faxineiro->x = chq_x2 + (faxineiro->body_w / 2.0f) + 1.0f;
             }
 
-            if (faxineiro->timer_dano == 0) {
+            if (faxineiro->timer_dano == 0 && !faxineiro->debug_invulneravel) {
                 faxineiro->barra_vida -= ELETRICA_CHOQUE_DANO;
                 if (faxineiro->barra_vida < 0.0f) faxineiro->barra_vida = 0.0f;
                 faxineiro->timer_dano = ELETRICA_CHOQUE_COOLDOWN_FRAMES;
@@ -572,7 +566,8 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
 
         if (eh_capsula_decaimento) {
             // Contato direto com a cápsula de decaimento nuclear sobe a radiação na hora (sem tratar como inimigo comum)
-            if ((colide_inimigo_x && colide_inimigo_y) || (colide_corpo_x && colide_corpo_y)) {
+            if (((colide_inimigo_x && colide_inimigo_y) || (colide_corpo_x && colide_corpo_y)) &&
+                !faxineiro->debug_invulneravel) {
                 faxineiro->barra_radio += (DEPOSITO_CAPSULA_RAD_POR_SEG / (float)FPS);
                 if (faxineiro->barra_radio > 100.0f) faxineiro->barra_radio = 100.0f;
                 float teto_vida = 100.0f - faxineiro->barra_radio;
@@ -588,7 +583,7 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
 
                 // Dano elétrico e empurrão (knockback) se o inimigo estiver eletrificado pelo curto-circuito (apenas enquanto a energia não foi desativada)
                 if (anomalia->timer_eletrificado > 0.0f && (*sala_atual != ELETRICA_SALA_ID || !puzzle_eletrica_resolvido)) {
-                    if (faxineiro->timer_dano <= 0) {
+                    if (faxineiro->timer_dano <= 0 && !faxineiro->debug_invulneravel) {
                         faxineiro->barra_vida -= 15.0f;
                         if (faxineiro->barra_vida < 0.0f) {
                             faxineiro->barra_vida = 0.0f;
@@ -604,7 +599,7 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
                 }
 
                 // Dano térmico por "tick" (I-Frames de 60 frames / 1s) ao colidir com elemento quente (>= 525 °C / Ponto de Draper)
-                if (anomalia->temperatura >= PONTO_DRAPER && faxineiro->timer_dano <= 0) {
+                if (anomalia->temperatura >= PONTO_DRAPER && faxineiro->timer_dano <= 0 && !faxineiro->debug_invulneravel) {
                     faxineiro->barra_vida -= 10.0f;
                     if (faxineiro->barra_vida < 0.0f) {
                         faxineiro->barra_vida = 0.0f;
@@ -778,6 +773,8 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
                 faxineiro->arma_slot_1 = ARMA_MOP;
             } else if (faxineiro->arma_slot_2 == ARMA_NENHUMA) {
                 faxineiro->arma_slot_2 = ARMA_MOP;
+            } else if (faxineiro->arma_slot_3 == ARMA_NENHUMA) {
+                faxineiro->arma_slot_3 = ARMA_MOP;
             }
             if (faxineiro->arma_equipada == ARMA_NENHUMA) {
                 faxineiro->arma_equipada = ARMA_MOP;
@@ -791,6 +788,8 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
                 faxineiro->arma_slot_1 = ARMA_SOPRADOR;
             } else if (faxineiro->arma_slot_2 == ARMA_NENHUMA) {
                 faxineiro->arma_slot_2 = ARMA_SOPRADOR;
+            } else if (faxineiro->arma_slot_3 == ARMA_NENHUMA) {
+                faxineiro->arma_slot_3 = ARMA_SOPRADOR;
             }
             if (faxineiro->arma_equipada == ARMA_NENHUMA) {
                 faxineiro->arma_equipada = ARMA_SOPRADOR;
@@ -804,6 +803,8 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
                 faxineiro->arma_slot_1 = ARMA_IMA;
             } else if (faxineiro->arma_slot_2 == ARMA_NENHUMA) {
                 faxineiro->arma_slot_2 = ARMA_IMA;
+            } else if (faxineiro->arma_slot_3 == ARMA_NENHUMA) {
+                faxineiro->arma_slot_3 = ARMA_IMA;
             }
             faxineiro->arma_equipada = ARMA_IMA;
             instanciar_texto_flutuante(textos, max_textos, faxineiro->x, player_top_item - 10.0f, FALA_FLUTUANTE_PEGAR_IMA, al_map_rgb(130, 210, 255));
@@ -824,9 +825,13 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
             faxineiro->possui_mop = false;
             if (faxineiro->arma_slot_1 == ARMA_MOP) {
                 faxineiro->arma_slot_1 = faxineiro->arma_slot_2;
-                faxineiro->arma_slot_2 = ARMA_NENHUMA;
+                faxineiro->arma_slot_2 = faxineiro->arma_slot_3;
+                faxineiro->arma_slot_3 = ARMA_NENHUMA;
             } else if (faxineiro->arma_slot_2 == ARMA_MOP) {
-                faxineiro->arma_slot_2 = ARMA_NENHUMA;
+                faxineiro->arma_slot_2 = faxineiro->arma_slot_3;
+                faxineiro->arma_slot_3 = ARMA_NENHUMA;
+            } else if (faxineiro->arma_slot_3 == ARMA_MOP) {
+                faxineiro->arma_slot_3 = ARMA_NENHUMA;
             }
             faxineiro->arma_equipada = faxineiro->arma_slot_1;
             input->acao_soltar = false;
@@ -839,9 +844,13 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
             faxineiro->possui_soprador = false;
             if (faxineiro->arma_slot_1 == ARMA_SOPRADOR) {
                 faxineiro->arma_slot_1 = faxineiro->arma_slot_2;
-                faxineiro->arma_slot_2 = ARMA_NENHUMA;
+                faxineiro->arma_slot_2 = faxineiro->arma_slot_3;
+                faxineiro->arma_slot_3 = ARMA_NENHUMA;
             } else if (faxineiro->arma_slot_2 == ARMA_SOPRADOR) {
-                faxineiro->arma_slot_2 = ARMA_NENHUMA;
+                faxineiro->arma_slot_2 = faxineiro->arma_slot_3;
+                faxineiro->arma_slot_3 = ARMA_NENHUMA;
+            } else if (faxineiro->arma_slot_3 == ARMA_SOPRADOR) {
+                faxineiro->arma_slot_3 = ARMA_NENHUMA;
             }
             faxineiro->arma_equipada = faxineiro->arma_slot_1;
             input->acao_soltar = false;
@@ -853,12 +862,19 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
             arma_ima->sala_origem = *sala_atual;
             faxineiro->possui_ima = false;
             faxineiro->ima_ativo = false;
-            if (anomalia) anomalia->sendo_atraido_ima = false;
+            if (anomalia) {
+                anomalia->sendo_atraido_ima = false;
+                anomalia->vel_x_arremesso = 0.0f;
+            }
             if (faxineiro->arma_slot_1 == ARMA_IMA) {
                 faxineiro->arma_slot_1 = faxineiro->arma_slot_2;
-                faxineiro->arma_slot_2 = ARMA_NENHUMA;
+                faxineiro->arma_slot_2 = faxineiro->arma_slot_3;
+                faxineiro->arma_slot_3 = ARMA_NENHUMA;
             } else if (faxineiro->arma_slot_2 == ARMA_IMA) {
-                faxineiro->arma_slot_2 = ARMA_NENHUMA;
+                faxineiro->arma_slot_2 = faxineiro->arma_slot_3;
+                faxineiro->arma_slot_3 = ARMA_NENHUMA;
+            } else if (faxineiro->arma_slot_3 == ARMA_IMA) {
+                faxineiro->arma_slot_3 = ARMA_NENHUMA;
             }
             faxineiro->arma_equipada = faxineiro->arma_slot_1;
             input->acao_soltar = false;
@@ -871,11 +887,14 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
     if (faxineiro->cooldown > 0) faxineiro->cooldown--;
 
     // Disparo do Mop, Soprador Térmico, Ímã e atualização de projéteis
-    if (input->atirando) {
+    bool mop_equipado = (faxineiro->arma_equipada == ARMA_MOP && faxineiro->possui_mop);
+    bool soprador_equipado = (faxineiro->arma_equipada == ARMA_SOPRADOR && faxineiro->possui_soprador);
+    bool ima_equipado = (faxineiro->arma_equipada == ARMA_IMA && faxineiro->possui_ima);
+    if (input->atirando && mop_equipado) {
         disparar_arma_jogador(faxineiro, projeteis, max_proj, textos, max_textos);
     }
-    atualizar_soprador(faxineiro, soprador, input->atirando, particulas, max_particulas, textos, max_textos);
-    atualizar_ima(faxineiro, input->atirando, anomalia, *sala_atual, particulas, max_particulas, textos, max_textos);
+    atualizar_soprador(faxineiro, soprador, input->atirando && soprador_equipado, particulas, max_particulas, textos, max_textos);
+    atualizar_ima(faxineiro, input->atirando && ima_equipado, anomalia, *sala_atual, baterias, total_baterias, particulas, max_particulas, textos, max_textos);
     atualizar_projeteis(projeteis, max_proj, *sala_atual,
                         plataformas, total_plat, escadas, total_escadas,
                         particulas, max_particulas);
@@ -932,12 +951,20 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
                 if (bateria->cooldown_aviso < 0.0f) bateria->cooldown_aviso = 0.0f;
             }
             if (bateria->ativo && bateria->sala == *sala_atual) {
+                bool bateria_acoplada_ao_inimigo = (anomalia && anomalia->ativo && !anomalia->morto &&
+                                                    anomalia->bateria_acoplada == b);
                 bool col_bat = (player_right > bateria->x) && (player_left < bateria->x + bateria->w) &&
                                (player_bottom > bateria->y) && (player_top < bateria->y + bateria->h);
-                if (col_bat) {
+                bool col_inimigo_bat = bateria_acoplada_ao_inimigo &&
+                                       (player_right > anomalia->x - anomalia->w * 0.5f) &&
+                                       (player_left < anomalia->x + anomalia->w * 0.5f) &&
+                                       (player_bottom > anomalia->y - anomalia->h * 0.5f) &&
+                                       (player_top < anomalia->y + anomalia->h * 0.5f);
+                if (bateria_acoplada_ao_inimigo ? col_inimigo_bat : col_bat) {
                     if (faxineiro->bateria_qtd < MAX_BATERIA) {
                         faxineiro->bateria_qtd++;
                         bateria->ativo = false;
+                        if (bateria_acoplada_ao_inimigo) anomalia->bateria_acoplada = -1;
                         instanciar_texto_flutuante(textos, max_textos, faxineiro->x, player_top - 10.0f, FALA_FLUTUANTE_PEGAR_BATERIA, al_map_rgb(255, 255, 255));
                     } else if (bateria->cooldown_aviso <= 0.0f) {
                         instanciar_texto_flutuante(textos, max_textos, faxineiro->x, player_top - 10.0f, FALA_FLUTUANTE_SEM_ESPACO, al_map_rgb(255, 255, 255));
@@ -1046,7 +1073,7 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
             }
         }
 
-        if (tocou_nuvem_rad) {
+        if (tocou_nuvem_rad && !faxineiro->debug_invulneravel) {
             faxineiro->barra_radio += (3.5f / (float)FPS);
             if (faxineiro->barra_radio > 100.0f) faxineiro->barra_radio = 100.0f;
             float teto_vida = 100.0f - faxineiro->barra_radio;
@@ -1056,7 +1083,7 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
             }
         }
 
-        if (tocou_nuvem_acida && faxineiro->timer_dano <= 0) {
+        if (tocou_nuvem_acida && faxineiro->timer_dano <= 0 && !faxineiro->debug_invulneravel) {
             float dano_acido = 8.0f;
             faxineiro->barra_vida -= dano_acido;
             if (faxineiro->barra_vida < 0.0f) faxineiro->barra_vida = 0.0f;
@@ -1066,12 +1093,13 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
     }
 
     // Verificação de morte (barra_vida <= 0% ou barra_radio >= 100%)
-    if (faxineiro->barra_vida <= 0.0f || faxineiro->barra_radio >= 100.0f) {
+    if (!faxineiro->debug_invulneravel &&
+        (faxineiro->barra_vida <= 0.0f || faxineiro->barra_radio >= 100.0f)) {
         if (faxineiro->barra_vida < 0.0f) faxineiro->barra_vida = 0.0f;
         if (faxineiro->barra_radio > 100.0f) faxineiro->barra_radio = 100.0f;
 
         faxineiro->morreu = true;
-        remove("save.dat");
+        remove(caminho_arquivo_save());
         faxineiro->timer_dano = 0;
         faxineiro->escalando = false;
         faxineiro->esta_andando = false;
@@ -1097,9 +1125,13 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
             faxineiro->possui_mop = false;
             if (faxineiro->arma_slot_1 == ARMA_MOP) {
                 faxineiro->arma_slot_1 = faxineiro->arma_slot_2;
-                faxineiro->arma_slot_2 = ARMA_NENHUMA;
+                faxineiro->arma_slot_2 = faxineiro->arma_slot_3;
+                faxineiro->arma_slot_3 = ARMA_NENHUMA;
             } else if (faxineiro->arma_slot_2 == ARMA_MOP) {
-                faxineiro->arma_slot_2 = ARMA_NENHUMA;
+                faxineiro->arma_slot_2 = faxineiro->arma_slot_3;
+                faxineiro->arma_slot_3 = ARMA_NENHUMA;
+            } else if (faxineiro->arma_slot_3 == ARMA_MOP) {
+                faxineiro->arma_slot_3 = ARMA_NENHUMA;
             }
             faxineiro->arma_equipada = ARMA_NENHUMA;
         } else if (faxineiro->arma_equipada == ARMA_SOPRADOR && faxineiro->possui_soprador) {
@@ -1111,9 +1143,13 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
             faxineiro->possui_soprador = false;
             if (faxineiro->arma_slot_1 == ARMA_SOPRADOR) {
                 faxineiro->arma_slot_1 = faxineiro->arma_slot_2;
-                faxineiro->arma_slot_2 = ARMA_NENHUMA;
+                faxineiro->arma_slot_2 = faxineiro->arma_slot_3;
+                faxineiro->arma_slot_3 = ARMA_NENHUMA;
             } else if (faxineiro->arma_slot_2 == ARMA_SOPRADOR) {
-                faxineiro->arma_slot_2 = ARMA_NENHUMA;
+                faxineiro->arma_slot_2 = faxineiro->arma_slot_3;
+                faxineiro->arma_slot_3 = ARMA_NENHUMA;
+            } else if (faxineiro->arma_slot_3 == ARMA_SOPRADOR) {
+                faxineiro->arma_slot_3 = ARMA_NENHUMA;
             }
             faxineiro->arma_equipada = ARMA_NENHUMA;
         } else if (faxineiro->arma_equipada == ARMA_IMA && faxineiro->possui_ima && arma_ima) {
@@ -1124,12 +1160,19 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
             arma_ima->sala_origem = *sala_atual;
             faxineiro->possui_ima = false;
             faxineiro->ima_ativo = false;
-            if (anomalia) anomalia->sendo_atraido_ima = false;
+            if (anomalia) {
+                anomalia->sendo_atraido_ima = false;
+                anomalia->vel_x_arremesso = 0.0f;
+            }
             if (faxineiro->arma_slot_1 == ARMA_IMA) {
                 faxineiro->arma_slot_1 = faxineiro->arma_slot_2;
-                faxineiro->arma_slot_2 = ARMA_NENHUMA;
+                faxineiro->arma_slot_2 = faxineiro->arma_slot_3;
+                faxineiro->arma_slot_3 = ARMA_NENHUMA;
             } else if (faxineiro->arma_slot_2 == ARMA_IMA) {
-                faxineiro->arma_slot_2 = ARMA_NENHUMA;
+                faxineiro->arma_slot_2 = faxineiro->arma_slot_3;
+                faxineiro->arma_slot_3 = ARMA_NENHUMA;
+            } else if (faxineiro->arma_slot_3 == ARMA_IMA) {
+                faxineiro->arma_slot_3 = ARMA_NENHUMA;
             }
             faxineiro->arma_equipada = ARMA_NENHUMA;
         }

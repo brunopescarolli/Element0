@@ -60,6 +60,8 @@ typedef struct {
     Inimigo inimigo_lab_gasoso;
     Inimigo inimigo_lab_solidos;
     Inimigo inimigo_ala_medica;
+    Inimigo inimigo_banheiro;
+    Inimigo inimigo_estufa;
     bool puzzle_eletrica_resolvido;
     bool terminal_sala9_aberto;
     bool mapa_estacao_aberto;

@@ -164,23 +164,25 @@ static void executar_explosao_choque_eletrica(Jogador *faxineiro, int sala_atual
         float dist = sqrtf((dx * dx) + (dy * dy));
 
         if (dist <= raio_explosao) {
-            float dano = ELETRICA_CHOQUE_EXPLOSAO_DANO_MAX * (1.0f - (dist / raio_explosao));
-            if (dano < 5.0f) dano = 5.0f;
-            faxineiro->barra_vida -= dano;
-            if (faxineiro->barra_vida < 0.0f) {
-                faxineiro->barra_vida = 0.0f;
-            }
-            float teto_vida = 100.0f - faxineiro->barra_radio;
-            if (teto_vida < 0.0f) teto_vida = 0.0f;
-            if (faxineiro->barra_vida > teto_vida) {
-                faxineiro->barra_vida = teto_vida;
-            }
-            if (faxineiro->barra_vida <= 0.0f) {
-                faxineiro->morreu = true;
-            }
+            if (!faxineiro->debug_invulneravel) {
+                float dano = ELETRICA_CHOQUE_EXPLOSAO_DANO_MAX * (1.0f - (dist / raio_explosao));
+                if (dano < 5.0f) dano = 5.0f;
+                faxineiro->barra_vida -= dano;
+                if (faxineiro->barra_vida < 0.0f) {
+                    faxineiro->barra_vida = 0.0f;
+                }
+                float teto_vida = 100.0f - faxineiro->barra_radio;
+                if (teto_vida < 0.0f) teto_vida = 0.0f;
+                if (faxineiro->barra_vida > teto_vida) {
+                    faxineiro->barra_vida = teto_vida;
+                }
+                if (faxineiro->barra_vida <= 0.0f) {
+                    faxineiro->morreu = true;
+                }
 
-            faxineiro->timer_dano = 60;
-            faxineiro->timer_efeito_termico = 45;
+                faxineiro->timer_dano = 60;
+                faxineiro->timer_efeito_termico = 45;
+            }
 
             float dir_kb = (dx >= 0.0f) ? 1.0f : -1.0f;
             faxineiro->vel_x_knockback = dir_kb * ((dist < (raio_explosao * 0.5f)) ? 5.2f : 3.4f);
@@ -271,18 +273,25 @@ static void executar_explosao_quimica(Inimigo *anomalia, Jogador *faxineiro, int
         if (dist <= raio_explosao) {
             float dano = 50.0f * (1.0f - (dist / raio_explosao));
             if (dano < 0.0f) dano = 0.0f;
-            faxineiro->barra_vida -= dano;
-            if (faxineiro->barra_vida < 0.0f) {
-                faxineiro->barra_vida = 0.0f;
-            }
-            float teto_vida = 100.0f - faxineiro->barra_radio;
-            if (teto_vida < 0.0f) teto_vida = 0.0f;
-            if (faxineiro->barra_vida > teto_vida) {
-                faxineiro->barra_vida = teto_vida;
-            }
+            if (!faxineiro->debug_invulneravel) {
+                faxineiro->barra_vida -= dano;
+                if (faxineiro->barra_vida < 0.0f) {
+                    faxineiro->barra_vida = 0.0f;
+                }
+                float teto_vida = 100.0f - faxineiro->barra_radio;
+                if (teto_vida < 0.0f) teto_vida = 0.0f;
+                if (faxineiro->barra_vida > teto_vida) {
+                    faxineiro->barra_vida = teto_vida;
+                }
 
-            faxineiro->timer_dano = 60;
-            faxineiro->timer_efeito_termico = 45;
+                faxineiro->timer_dano = 60;
+                faxineiro->timer_efeito_termico = 45;
+
+                char msg_dano[32];
+                snprintf(msg_dano, sizeof(msg_dano), "-%.0f", dano);
+                float topo_jog = (faxineiro->y + (faxineiro->h / 2.0f)) - faxineiro->body_h;
+                instanciar_texto_flutuante(textos, max_textos, faxineiro->x, topo_jog - 12.0f, msg_dano, al_map_rgb(255, 90, 20));
+            }
 
             float dir_kb = (dx >= 0.0f) ? 1.0f : -1.0f;
             faxineiro->vel_x_knockback = dir_kb * ((dist < (raio_explosao * 0.5f)) ? 5.2f : 3.4f);
@@ -292,12 +301,43 @@ static void executar_explosao_quimica(Inimigo *anomalia, Jogador *faxineiro, int
 
             // Orientar o jogador de frente para a explosão para que, se morrer, caia de costas para trás
             faxineiro->direcao_atual = (dir_kb > 0.0f) ? DIR_ESQUERDA : DIR_DIREITA;
-
-            char msg_dano[32];
-            snprintf(msg_dano, sizeof(msg_dano), "-%.0f", dano);
-            float topo_jog = (faxineiro->y + (faxineiro->h / 2.0f)) - faxineiro->body_h;
-            instanciar_texto_flutuante(textos, max_textos, faxineiro->x, topo_jog - 12.0f, msg_dano, al_map_rgb(255, 90, 20));
         }
+    }
+}
+
+static void processar_poca_estufa(Inimigo *anomalia, Jogador *faxineiro, int sala_atual,
+                                  Particula *particulas, int max_particulas,
+                                  MarcaFuligem *marcas_fuligem, int max_marcas,
+                                  TextoFlutuante *textos, int max_textos, float dt) {
+    bool eh_reativo_agua = (anomalia->tipo_grupo_gameplay == GRUPO_GP_REATIVO_AGUA);
+    if (sala_atual != ESTUFA_SALA_ID || anomalia->sala_origem != ESTUFA_SALA_ID ||
+        !eh_reativo_agua || !anomalia->ativo || anomalia->morto) {
+        anomalia->timer_poca_estufa = 0.0f;
+        return;
+    }
+
+    float e_esq = anomalia->x - (anomalia->w * 0.5f);
+    float e_dir = anomalia->x + (anomalia->w * 0.5f);
+    float e_topo = anomalia->y - (anomalia->h * 0.5f);
+    float e_base = anomalia->y + (anomalia->h * 0.5f);
+    bool contato = (e_dir > ESTUFA_POCA_X) &&
+                   (e_esq < ESTUFA_POCA_X + ESTUFA_POCA_W) &&
+                   (e_base > ESTUFA_POCA_Y) &&
+                   (e_topo < ESTUFA_POCA_Y + ESTUFA_POCA_H);
+
+    if (!contato) {
+        anomalia->timer_poca_estufa = 0.0f;
+        return;
+    }
+
+    anomalia->agua_atual = 100.0f;
+    anomalia->timer_poca_estufa += dt;
+    if (anomalia->timer_poca_estufa >= ESTUFA_POCA_INTERVALO_EXPLOSAO_SEG) {
+        anomalia->timer_poca_estufa = 0.0f;
+        executar_explosao_quimica(anomalia, faxineiro, sala_atual,
+                                  particulas, max_particulas,
+                                  marcas_fuligem, max_marcas,
+                                  textos, max_textos);
     }
 }
 
@@ -332,6 +372,20 @@ static void instanciar_evaporacao_agua(Particula *particulas, int max_particulas
         unsigned char tom = (unsigned char)(210 + (rand() % 46));
         ALLEGRO_COLOR cor_vapor = al_map_rgb(tom, tom, tom);
         instanciar_particula(particulas, max_particulas, px, py, vx, vy, vida_vapor, PARTICULA_VAPOR, cor_vapor, tam_vapor);
+    }
+}
+
+static void instanciar_fumaca_elemento(Particula *particulas, int max_particulas, const Inimigo *anomalia, const DadosElemento *elem, int qtd) {
+    if (!particulas || max_particulas <= 0 || !anomalia || !elem || qtd <= 0) return;
+    ALLEGRO_COLOR cor_fumaca = al_map_rgb(elem->cor_r, elem->cor_g, elem->cor_b);
+    for (int i = 0; i < qtd; i++) {
+        float rx = (((float)(rand() % 1000) / 1000.0f) - 0.5f) * anomalia->w;
+        float ry = (((float)(rand() % 1000) / 1000.0f) - 0.5f) * anomalia->h;
+        float vx = (((float)(rand() % 100) / 100.0f) - 0.5f) * 0.30f;
+        float vy = -(0.10f + ((float)(rand() % 100) / 100.0f) * 0.45f);
+        float vida = 28.0f + (float)(rand() % 28);
+        float tam = 2.0f + ((float)(rand() % 18) / 10.0f);
+        instanciar_particula(particulas, max_particulas, anomalia->x + rx, anomalia->y + ry, vx, vy, vida, PARTICULA_VAPOR, cor_fumaca, tam);
     }
 }
 
@@ -480,7 +534,7 @@ static void soltar_fragmento_boss_zero(Inimigo *anomalia, int indice) {
 
 static void aplicar_dano_jogador_boss_zero(Jogador *faxineiro, float dano,
                                            TextoFlutuante *textos, int max_textos) {
-    if (!faxineiro || faxineiro->morreu || faxineiro->timer_dano > 0) return;
+    if (!faxineiro || faxineiro->morreu || faxineiro->debug_invulneravel || faxineiro->timer_dano > 0) return;
 
     faxineiro->barra_vida -= dano;
     if (faxineiro->barra_vida < 0.0f) faxineiro->barra_vida = 0.0f;
@@ -1546,13 +1600,45 @@ void atualizar_particulas(Particula *particulas, int max_particulas) {
     }
 }
 
+static void atualizar_bateria_acoplada(Inimigo *anomalia, Coletavel *baterias, int total_baterias) {
+    if (!anomalia || !baterias) return;
+    // O acoplamento/arraste de bateria existe apenas no Banheiro (Sala 23).
+    // Sem este limite, inimigos de outras salas (ex.: Sala 11) roubavam a
+    // bateria de outro slot e a reposicionavam para a propria sala.
+    if (anomalia->sala_origem != BANHEIROS_SALA_ID) {
+        anomalia->bateria_acoplada = -1;
+        return;
+    }
+    int idx = anomalia->bateria_acoplada;
+    if (idx < 0 || idx >= total_baterias) {
+        if (anomalia->ativo && !anomalia->morto) {
+            for (int b = 0; b < total_baterias; b++) {
+                Coletavel *bat = &baterias[b];
+                if (!bat->ativo || bat->sala != anomalia->sala_origem) continue;
+                bool col = (anomalia->x + anomalia->w * 0.5f > bat->x) &&
+                           (anomalia->x - anomalia->w * 0.5f < bat->x + bat->w) &&
+                           (anomalia->y + anomalia->h * 0.5f > bat->y) &&
+                           (anomalia->y - anomalia->h * 0.5f < bat->y + bat->h);
+                if (col) { anomalia->bateria_acoplada = b; idx = b; break; }
+            }
+        }
+        if (idx < 0 || idx >= total_baterias) return;
+    }
+    Coletavel *bat = &baterias[idx];
+    if (!bat->ativo) { anomalia->bateria_acoplada = -1; return; }
+    bat->sala = anomalia->sala_origem;
+    bat->x = anomalia->x - (bat->w * 0.5f) + BANHEIROS_BATERIA_ACOPLADA_OFFSET_X;
+    bat->y = anomalia->y - (bat->h * 0.5f) + BANHEIROS_BATERIA_ACOPLADA_OFFSET_Y;
+}
+
 void atualizar_inimigo(Inimigo *anomalia, Jogador *faxineiro,
                         Plataforma *plataformas, int total_plat, Escada *escadas, int total_escadas,
                         int sala_atual, int estado_fade, Projetil *projeteis, int max_proj,
                         Particula *particulas, int max_particulas,
                         MarcaFuligem *marcas_fuligem, int max_marcas,
                         TextoFlutuante *textos, int max_textos,
-                        bool *puzzle_eletrica_resolvido, bool *protocolo_cancelado) {
+                        bool *puzzle_eletrica_resolvido, bool *protocolo_cancelado,
+                        Coletavel *baterias, int total_baterias) {
 
     if (!anomalia->ativo) {
         return;
@@ -1575,9 +1661,8 @@ void atualizar_inimigo(Inimigo *anomalia, Jogador *faxineiro,
         caixa_y2 = LAB_GASOSO_CAIXA_Y2;
     }
     bool eh_caixa_laboratorio = (caixa_x2 > caixa_x1 && caixa_y2 > caixa_y1);
-    bool eh_gas_laboratorio = (anomalia->sala_origem == LAB_GASOSO_SALA_ID &&
-                               (anomalia->tipo_grupo_gameplay == GRUPO_GP_GAS ||
-                                strcmp(dados_anomalia.grupo_gameplay, "Gas") == 0));
+    // Inimigo do Banheiro (Sala 23): ancorado na plataforma superior, nunca desce de nivel
+    bool eh_inimigo_banheiro = (anomalia->sala_origem == BANHEIROS_SALA_ID);
     if (eh_caixa_laboratorio) {
         anomalia->sendo_atraido_ima = false;
         anomalia->vel_x_arremesso = 0.0f;
@@ -1719,14 +1804,22 @@ void atualizar_inimigo(Inimigo *anomalia, Jogador *faxineiro,
     float chao_max_y = (anomalia->sala_origem == 18 || (anomalia->sala_origem >= 26 && anomalia->sala_origem <= 30))
         ? 180.0f
         : ((anomalia->sala_origem == 0) ? 127.0f : 254.0f);
+    float pf_atual = dados_anomalia.ponto_fusao;
+    float pe_atual = dados_anomalia.ponto_ebulicao;
+    bool banheiro_pode_sair_plataforma = (eh_inimigo_banheiro &&
+                                          pe_atual > 20.0f && pe_atual < TEMP_INDETERMINADA_CSV &&
+                                          anomalia->temperatura >= pe_atual);
 
     bool anomalia_quer_descer = false;
     if (!anomalia->morto && anomalia->timer_agro > 0 && faxineiro->y > anomalia->y + 15.0f) {
         anomalia_quer_descer = true;
     }
+        if (eh_inimigo_banheiro && !banheiro_pode_sair_plataforma) {
+            anomalia_quer_descer = false;
+        }
 
     if (anomalia->preso_topo_escada) {
-        // Inimigo magnético encaixado no topo da Escadaria 05: imóvel até ser puxado pelo "ima"
+        // Inimigo magnetico preso no topo da escada: imovel, sem travar a subida do jogador pela escada.
         anomalia->vel_x_atual = 0.0f;
         anomalia->vel_y = 0.0f;
         anomalia->no_chao = true;
@@ -1763,7 +1856,37 @@ void atualizar_inimigo(Inimigo *anomalia, Jogador *faxineiro,
             anomalia->vel_y += GRAVIDADE;
             anomalia->y += anomalia->vel_y;
             anomalia->no_chao = false;
-            resolve_platform_collisions(anomalia->x, &anomalia->y, anomalia->w, anomalia->h, &anomalia->vel_y, &anomalia->no_chao, anomalia->sala_origem, plataformas, total_plat, false);
+        bool banheiro_pode_atravessar_prop3 = eh_inimigo_banheiro &&
+            ((pf_atual > 20.0f && pf_atual < TEMP_INDETERMINADA && anomalia->temperatura > pf_atual) ||
+             (pe_atual > 20.0f && pe_atual < TEMP_INDETERMINADA_CSV && anomalia->temperatura > pe_atual));
+        resolve_platform_collisions(anomalia->x, &anomalia->y, anomalia->w, anomalia->h, &anomalia->vel_y, &anomalia->no_chao, anomalia->sala_origem, plataformas, total_plat, false, banheiro_pode_atravessar_prop3 || anomalia->estado_atual == LIQUIDO);
+        if (!banheiro_pode_atravessar_prop3 && anomalia->estado_atual != LIQUIDO &&
+            colisao_prop3_banheiro_ativo(anomalia->x, anomalia->y, anomalia->w, anomalia->h, anomalia->sala_origem, false)) {
+            float prop_x = BANHEIROS_PROP3_X + BANHEIROS_PROP3_HITBOX_OFFSET_X;
+            float prop_y = BANHEIROS_PROP3_Y + BANHEIROS_PROP3_HITBOX_OFFSET_Y;
+            float prop_w = BANHEIROS_PROP3_HITBOX_W;
+            float prop_h = BANHEIROS_PROP3_HITBOX_H;
+            float anom_esq = anomalia->x - anomalia->w * 0.5f;
+            float anom_dir = anomalia->x + anomalia->w * 0.5f;
+            float anom_topo = anomalia->y - anomalia->h * 0.5f;
+            float anom_base = anomalia->y + anomalia->h * 0.5f;
+            float overlap_x = fminf(anom_dir, prop_x + prop_w) - fmaxf(anom_esq, prop_x);
+            float overlap_y = fminf(anom_base, prop_y + prop_h) - fmaxf(anom_topo, prop_y);
+            if (overlap_x > 0.0f && overlap_y > 0.0f) {
+                if (overlap_y <= overlap_x && anomalia->vel_y >= 0.0f && anom_topo < prop_y) {
+                    anomalia->y = prop_y - (anomalia->h * 0.5f);
+                    anomalia->vel_y = 0.0f;
+                    anomalia->no_chao = true;
+                } else if (overlap_y < overlap_x) {
+                    anomalia->y = prop_y + prop_h + (anomalia->h * 0.5f);
+                    if (anomalia->vel_y < 0.0f) anomalia->vel_y = 0.0f;
+                } else {
+                    if (anomalia->x < prop_x + prop_w * 0.5f) anomalia->x = prop_x - (anomalia->w * 0.5f);
+                    else anomalia->x = prop_x + prop_w + (anomalia->w * 0.5f);
+                    anomalia->vel_x_arremesso = 0.0f;
+                }
+            }
+        }
             resolve_ladder_collisions(anomalia->x, &anomalia->y, anomalia->w, anomalia->h, &anomalia->vel_y, &anomalia->no_chao, anomalia->vel_x_arremesso, anomalia->sala_origem, escadas, total_escadas, false);
             if (anomalia->y + anomalia->h / 2.0f > chao_max_y) {
                 anomalia->y = chao_max_y - anomalia->h / 2.0f;
@@ -1882,12 +2005,15 @@ void atualizar_inimigo(Inimigo *anomalia, Jogador *faxineiro,
             anomalia->tempo_animacao = 0;
         }
 
-        if (eh_gas_laboratorio && !anomalia->morto && anomalia->timer_eletrificado <= 0.0f) {
+        bool eh_gas_flutuante = (anomalia->estado_atual == GASOSO) ||
+                                (anomalia->tipo_grupo_gameplay == GRUPO_GP_GAS) ||
+                                (dados_anomalia.estado_fisico_20C == GASOSO);
+        if (eh_gas_flutuante && !anomalia->morto && anomalia->timer_eletrificado <= 0.0f) {
             anomalia->no_chao = false;
             if (anomalia->timer_agro > 0 && sala_atual == anomalia->sala_origem) {
                 float alvo_y = faxineiro->y;
-                float min_alvo_y = caixa_y1 + (anomalia->h / 2.0f);
-                float max_alvo_y = caixa_y2 - (anomalia->h / 2.0f);
+                float min_alvo_y = eh_caixa_laboratorio ? (caixa_y1 + (anomalia->h / 2.0f)) : (anomalia->h / 2.0f);
+                float max_alvo_y = eh_caixa_laboratorio ? (caixa_y2 - (anomalia->h / 2.0f)) : (chao_max_y - (anomalia->h / 2.0f));
                 if (alvo_y < min_alvo_y) alvo_y = min_alvo_y;
                 if (alvo_y > max_alvo_y) alvo_y = max_alvo_y;
                 if (anomalia->y < alvo_y - 2.0f) {
@@ -1901,7 +2027,22 @@ void atualizar_inimigo(Inimigo *anomalia, Jogador *faxineiro,
                 anomalia->vel_y = sinf((float)g_ticks_hover_itens * 0.045f) * LAB_GAS_VEL_FLUTUACAO;
             }
             anomalia->y += anomalia->vel_y;
-        } else if (eh_gas_laboratorio) {
+            if (eh_caixa_laboratorio) {
+                float min_y = caixa_y1 + (anomalia->h / 2.0f);
+                float max_y = caixa_y2 - (anomalia->h / 2.0f);
+                if (anomalia->y < min_y) { anomalia->y = min_y; if (anomalia->vel_y < 0.0f) anomalia->vel_y = 0.0f; }
+                if (anomalia->y > max_y) { anomalia->y = max_y; if (anomalia->vel_y > 0.0f) anomalia->vel_y = 0.0f; }
+            } else {
+                if (anomalia->y - anomalia->h / 2.0f < 0.0f) {
+                    anomalia->y = anomalia->h / 2.0f;
+                    if (anomalia->vel_y < 0.0f) anomalia->vel_y = 0.0f;
+                }
+                if (anomalia->y + anomalia->h / 2.0f > chao_max_y) {
+                    anomalia->y = chao_max_y - anomalia->h / 2.0f;
+                    if (anomalia->vel_y > 0.0f) anomalia->vel_y = 0.0f;
+                }
+            }
+        } else if (eh_gas_flutuante) {
             anomalia->vel_y = 0.0f;
             anomalia->no_chao = false;
         } else if (eh_caixa_laboratorio) {
@@ -1925,12 +2066,66 @@ void atualizar_inimigo(Inimigo *anomalia, Jogador *faxineiro,
             anomalia->no_chao = false;
 
             // Colisões verticais com plataformas e escadas
-            resolve_platform_collisions(anomalia->x, &anomalia->y, anomalia->w, anomalia->h, &anomalia->vel_y, &anomalia->no_chao, anomalia->sala_origem, plataformas, total_plat, anomalia_quer_descer);
+        bool banheiro_pode_atravessar_prop3 = eh_inimigo_banheiro &&
+            ((pf_atual > 20.0f && pf_atual < TEMP_INDETERMINADA && anomalia->temperatura > pf_atual) ||
+             (pe_atual > 20.0f && pe_atual < TEMP_INDETERMINADA_CSV && anomalia->temperatura > pe_atual));
+            resolve_platform_collisions(anomalia->x, &anomalia->y, anomalia->w, anomalia->h, &anomalia->vel_y, &anomalia->no_chao, anomalia->sala_origem, plataformas, total_plat, anomalia_quer_descer, banheiro_pode_atravessar_prop3 || anomalia->estado_atual == LIQUIDO);
+        if (!banheiro_pode_atravessar_prop3 && anomalia->estado_atual != LIQUIDO &&
+            colisao_prop3_banheiro_ativo(anomalia->x, anomalia->y, anomalia->w, anomalia->h, anomalia->sala_origem, false)) {
+            float prop_x = BANHEIROS_PROP3_X + BANHEIROS_PROP3_HITBOX_OFFSET_X;
+            float prop_y = BANHEIROS_PROP3_Y + BANHEIROS_PROP3_HITBOX_OFFSET_Y;
+            float prop_w = BANHEIROS_PROP3_HITBOX_W;
+            float prop_h = BANHEIROS_PROP3_HITBOX_H;
+            float anom_esq = anomalia->x - anomalia->w * 0.5f;
+            float anom_dir = anomalia->x + anomalia->w * 0.5f;
+            float anom_topo = anomalia->y - anomalia->h * 0.5f;
+            float anom_base = anomalia->y + anomalia->h * 0.5f;
+            float overlap_x = fminf(anom_dir, prop_x + prop_w) - fmaxf(anom_esq, prop_x);
+            float overlap_y = fminf(anom_base, prop_y + prop_h) - fmaxf(anom_topo, prop_y);
+            if (overlap_x > 0.0f && overlap_y > 0.0f) {
+                if (overlap_y <= overlap_x && anomalia->vel_y >= 0.0f && anom_topo < prop_y) {
+                    anomalia->y = prop_y - (anomalia->h * 0.5f);
+                    anomalia->vel_y = 0.0f;
+                    anomalia->no_chao = true;
+                } else if (overlap_y < overlap_x) {
+                    anomalia->y = prop_y + prop_h + (anomalia->h * 0.5f);
+                    if (anomalia->vel_y < 0.0f) anomalia->vel_y = 0.0f;
+                } else {
+                    if (anomalia->x < prop_x + prop_w * 0.5f) {
+                        anomalia->x = prop_x - (anomalia->w * 0.5f);
+                    } else {
+                        anomalia->x = prop_x + prop_w + (anomalia->w * 0.5f);
+                    }
+                    anomalia->vel_x_atual = 0.0f;
+                }
+            }
+        }
             resolve_ladder_collisions(anomalia->x, &anomalia->y, anomalia->w, anomalia->h, &anomalia->vel_y, &anomalia->no_chao, anomalia->vel_x_atual, anomalia->sala_origem, escadas, total_escadas, anomalia_quer_descer);
             if (anomalia->y + anomalia->h / 2.0f > chao_max_y) {
                 anomalia->y = chao_max_y - anomalia->h / 2.0f;
                 anomalia->vel_y = 0.0f;
                 anomalia->no_chao = true;
+            }
+
+            if (anomalia->caindo_pos_gasoso && anomalia->no_chao) {
+                float base = anomalia->y + anomalia->h / 2.0f;
+                float jog_esq = faxineiro->x - faxineiro->body_w / 2.0f;
+                float jog_dir = faxineiro->x + faxineiro->body_w / 2.0f;
+                float jog_topo = (faxineiro->y + faxineiro->h / 2.0f) - faxineiro->body_h;
+                float jog_base = faxineiro->y + faxineiro->h / 2.0f;
+                float anom_esq = anomalia->x - anomalia->w / 2.0f;
+                float anom_dir = anomalia->x + anomalia->w / 2.0f;
+                float anom_topo = anomalia->y - anomalia->h / 2.0f;
+                bool caiu_em_cima = (anom_esq < jog_dir && anom_dir > jog_esq &&
+                                     base >= jog_topo - 6.0f && anom_topo <= jog_base &&
+                                     anomalia->y < faxineiro->y);
+                if (caiu_em_cima && faxineiro->timer_dano <= 0 && !faxineiro->morreu && !faxineiro->debug_invulneravel) {
+                    faxineiro->barra_vida -= 15.0f;
+                    if (faxineiro->barra_vida < 0.0f) faxineiro->barra_vida = 0.0f;
+                    faxineiro->timer_dano = 60;
+                    instanciar_texto_flutuante(textos, max_textos, faxineiro->x, jog_topo - 12.0f, "-15", al_map_rgb(255, 120, 60));
+                }
+                anomalia->caindo_pos_gasoso = false;
             }
             if (anomalia->y - anomalia->h / 2.0f < 0.0f) {
                 anomalia->y = anomalia->h / 2.0f;
@@ -2029,6 +2224,14 @@ void atualizar_inimigo(Inimigo *anomalia, Jogador *faxineiro,
         if (anomalia->x + anomalia->w / 2.0f > limite_anomalia) {
             anomalia->x = limite_anomalia - anomalia->w / 2.0f;
             if (eh_caixa_laboratorio) anomalia->vel_x_atual = 0.0f;
+        }
+        if (eh_inimigo_banheiro) {
+            if (!banheiro_pode_sair_plataforma) {
+                // Mantem o inimigo do banheiro ancorado na mesma plataforma, mesmo ao perseguir o jogador
+                anomalia->y = BANHEIROS_INIMIGO_Y;
+                anomalia->vel_y = 0.0f;
+                anomalia->no_chao = true;
+            }
         }
     }
     if (eh_caixa_laboratorio) limitar_inimigo_caixa_laboratorio(anomalia, caixa_y1, caixa_y2);
@@ -2130,14 +2333,20 @@ void atualizar_inimigo(Inimigo *anomalia, Jogador *faxineiro,
         }
     }
 
+    processar_poca_estufa(anomalia, faxineiro, sala_atual,
+                          particulas, max_particulas,
+                          marcas_fuligem, max_marcas,
+                          textos, max_textos, dt);
+
     // Termodinâmica, choque térmico e evaporação
     if (anomalia->timer_resfriamento > 0) {
         anomalia->timer_resfriamento--;
     }
 
-    float teto_temperatura = (anomalia->timer_eletrificado > 0.0f && ELETRICA_ELETROCUTADO_TEMP_MAX > 1500.0f)
-        ? ELETRICA_ELETROCUTADO_TEMP_MAX
-        : 1500.0f;
+    float teto_temperatura = 1500.0f;
+    if (anomalia->tipo_grupo_gameplay == GRUPO_GP_BOSS_ZERO) {
+        teto_temperatura = (BOSS_ZERO_FASE2_TEMP > 800.0f) ? BOSS_ZERO_FASE2_TEMP : 1500.0f;
+    }
     bool permite_calor_jogador = anomalia->recebendo_calor_jogador && !eh_caixa_laboratorio;
     bool permite_calor_soprador = anomalia->recebendo_calor_soprador && !eh_caixa_laboratorio;
 
@@ -2157,9 +2366,11 @@ void atualizar_inimigo(Inimigo *anomalia, Jogador *faxineiro,
             anomalia->temperatura = ELETRICA_ELETROCUTADO_TEMP_MAX;
         }
     } else if (permite_calor_soprador) {
-        anomalia->temperatura += (100.0f / (float)FPS);
-        if (anomalia->temperatura > 800.0f) {
-            anomalia->temperatura = 800.0f;
+        if (anomalia->temperatura < 800.0f) {
+            anomalia->temperatura += (100.0f / (float)FPS);
+            if (anomalia->temperatura > 800.0f) {
+                anomalia->temperatura = 800.0f;
+            }
         }
     } else if (permite_calor_jogador && anomalia->temperatura < TEMP_JOGADOR) {
         anomalia->temperatura += 1.0f * dt;
@@ -2175,6 +2386,8 @@ void atualizar_inimigo(Inimigo *anomalia, Jogador *faxineiro,
             anomalia->temperatura = TEMP_JOGADOR;
         }
     }
+
+    atualizar_bateria_acoplada(anomalia, baterias, total_baterias);
 
     if (anomalia->agua_atual > 0.0f) {
         float evaporacao_por_segundo = (anomalia->temperatura / 10.0f);
@@ -2229,11 +2442,20 @@ void atualizar_inimigo(Inimigo *anomalia, Jogador *faxineiro,
     // Mapeamento dos 5 estágios visuais de viscosidade com fórmula contínua (janela de 25% limitada a 40 °C)
     // Durante a eletrocussão e enquanto esfria naturalmente pós-choque (sem soprador térmico), mantém o estado sólido
     float pf = dados_anomalia.ponto_fusao;
+    float pe = dados_anomalia.ponto_ebulicao;
+    int estado_anterior = anomalia->estado_atual;
+    bool tem_ebulicao_valida = (pe > 20.0f && pe < TEMP_INDETERMINADA_CSV);
+    bool em_ebulicao = tem_ebulicao_valida && (anomalia->temperatura >= pe);
     bool manter_solido_choque = (anomalia->timer_eletrificado > 0.0f) ||
                                 (anomalia->sala_origem == ELETRICA_SALA_ID &&
                                  anomalia->frame_atual == 0 &&
                                  !anomalia->recebendo_calor_soprador);
-    if (manter_solido_choque || eh_instavel_decaimento || pf >= TEMP_INDETERMINADA) {
+
+    if (em_ebulicao && !eh_instavel_decaimento) {
+        // Qualquer elemento entra em modo gasoso ao atingir/ultrapassar Ponto_Ebulicao_C.
+        anomalia->estado_atual = GASOSO;
+        anomalia->frame_atual = 4;
+    } else if (manter_solido_choque || eh_instavel_decaimento || pf >= TEMP_INDETERMINADA) {
         anomalia->estado_atual = SOLIDO;
         anomalia->frame_atual = 0;
     } else if (anomalia->tipo_grupo_gameplay == GRUPO_GP_GAS || dados_anomalia.estado_fisico_20C == GASOSO) {
@@ -2271,6 +2493,29 @@ void atualizar_inimigo(Inimigo *anomalia, Jogador *faxineiro,
                 anomalia->frame_atual = 3; // Estágio 4: Muito viscoso
             }
         }
+    }
+
+    bool elegivel_fumaca_fusao = (anomalia->tipo_grupo_gameplay != GRUPO_GP_METAL_TERMO_FASE1) &&
+                                  !eh_instavel_decaimento;
+    if (tem_ebulicao_valida && !eh_instavel_decaimento) {
+        if (estado_anterior != GASOSO && anomalia->estado_atual == GASOSO) {
+            instanciar_fumaca_elemento(particulas, max_particulas, anomalia, &dados_anomalia, 48);
+            anomalia->caindo_pos_gasoso = false;
+        } else if (estado_anterior == GASOSO && anomalia->estado_atual != GASOSO) {
+            instanciar_fumaca_elemento(particulas, max_particulas, anomalia, &dados_anomalia, 48);
+            anomalia->caindo_pos_gasoso = !anomalia->no_chao;
+        }
+    }
+    if (elegivel_fumaca_fusao && tem_ebulicao_valida && pf > 20.0f && pf < TEMP_INDETERMINADA_CSV &&
+        anomalia->temperatura >= pf && anomalia->temperatura < pe && !anomalia->morto) {
+        if ((rand() % 12) == 0) {
+            instanciar_fumaca_elemento(particulas, max_particulas, anomalia, &dados_anomalia, 1);
+        }
+    }
+    if (anomalia->estado_atual == GASOSO) {
+        anomalia->caindo_pos_gasoso = false;
+    } else if (anomalia->no_chao) {
+        anomalia->caindo_pos_gasoso = false;
     }
 
     if (!anomalia->morto || anomalia->timer_eletrificado > 0.0f) {

@@ -1,5 +1,31 @@
 #include "physics.h"
 
+bool colisao_prop3_banheiro_ativo(float x, float y, float w, float h, int sala, bool entidade_liquida) {
+    if (entidade_liquida || sala != BANHEIROS_SALA_ID) return false;
+    float prop_x = BANHEIROS_PROP3_X + BANHEIROS_PROP3_HITBOX_OFFSET_X;
+    float prop_y = BANHEIROS_PROP3_Y + BANHEIROS_PROP3_HITBOX_OFFSET_Y;
+    float prop_w = BANHEIROS_PROP3_HITBOX_W;
+    float prop_h = BANHEIROS_PROP3_HITBOX_H;
+    float left = x - (w * 0.5f);
+    float right = x + (w * 0.5f);
+    float top = y - (h * 0.5f);
+    float bottom = y + (h * 0.5f);
+    return (right > prop_x) && (left < prop_x + prop_w) && (bottom > prop_y) && (top < prop_y + prop_h);
+}
+
+static bool colisao_prop3_banheiro(float x, float y, float w, float h, int sala, bool ignorar_liquido) {
+    if (ignorar_liquido || sala != BANHEIROS_SALA_ID) return false;
+    float prop_x = BANHEIROS_PROP3_X + BANHEIROS_PROP3_HITBOX_OFFSET_X;
+    float prop_y = BANHEIROS_PROP3_Y + BANHEIROS_PROP3_HITBOX_OFFSET_Y;
+    float prop_w = BANHEIROS_PROP3_HITBOX_W;
+    float prop_h = BANHEIROS_PROP3_HITBOX_H;
+    float left = x - (w * 0.5f);
+    float right = x + (w * 0.5f);
+    float top = y - (h * 0.5f);
+    float bottom = y + (h * 0.5f);
+    return (right > prop_x) && (left < prop_x + prop_w) && (bottom > prop_y) && (top < prop_y + prop_h);
+}
+
 bool check_aabb_center(float cx1, float cy1, float w1, float h1, float cx2, float cy2, float w2, float h2) {
     bool col_x = (cx1 + w1 / 2.0 > cx2 - w2 / 2.0) && (cx1 - w1 / 2.0 < cx2 + w2 / 2.0);
     bool col_y = (cy1 + h1 / 2.0 > cy2 - h2 / 2.0) && (cy1 - h1 / 2.0 < cy2 + h2 / 2.0);
@@ -7,7 +33,8 @@ bool check_aabb_center(float cx1, float cy1, float w1, float h1, float cx2, floa
 }
 
 void resolve_platform_collisions(float x, float *y, float w, float h, float *vel_y, bool *no_chao,
-                                 int sala, Plataforma *plataformas, int total_plat, bool descer_atravessavel) {
+                                 int sala, Plataforma *plataformas, int total_plat, bool descer_atravessavel,
+                                 bool ignorar_prop3_banheiro) {
     float pe_atual = *y + (h * 0.5f);
     float pe_anterior = pe_atual - *vel_y;
 
@@ -34,6 +61,15 @@ void resolve_platform_collisions(float x, float *y, float w, float h, float *vel
             *vel_y = 0.0f;
             *no_chao = true;
             pe_atual = *y + (h * 0.5f);
+        }
+    }
+
+    if (!ignorar_prop3_banheiro && colisao_prop3_banheiro(x, *y, w, h, sala, false)) {
+        float prop_y = BANHEIROS_PROP3_Y + BANHEIROS_PROP3_HITBOX_OFFSET_Y;
+        if (*vel_y >= 0.0f && pe_anterior <= prop_y + 2.0f) {
+            *y = prop_y - (h * 0.5f);
+            *vel_y = 0.0f;
+            *no_chao = true;
         }
     }
 }

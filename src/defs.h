@@ -53,6 +53,14 @@
 #define ESTUFA_REFIL_1_X            395.0f
 #define ESTUFA_REFIL_2_X            425.0f
 #define ESTUFA_REFIL_Y              242.0f
+#define ESTUFA_CHAO_Y               254.0f
+#define ESTUFA_INIMIGO_SPAWN_X      400.0f
+#define ESTUFA_INIMIGO_SPAWN_Y      (ESTUFA_CHAO_Y - 15.0f)
+#define ESTUFA_POCA_X               390.0f
+#define ESTUFA_POCA_Y               (ESTUFA_CHAO_Y - 10.0f)
+#define ESTUFA_POCA_W               90.0f
+#define ESTUFA_POCA_H               10.0f
+#define ESTUFA_POCA_INTERVALO_EXPLOSAO_SEG 1.0f
 
 #define LAB_SOLIDOS_SALA_ID         7
 #define LAB_LIQUIDO_SALA_ID         13
@@ -392,6 +400,30 @@ enum AtaqueBossZero {
 #define BANHEIROS_MEDKIT_X                  (BANHEIROS_PLAT_X + ((BANHEIROS_PLAT_W - BANHEIROS_MEDKIT_W) * 0.5f) + BANHEIROS_MEDKIT_OFFSET_X)
 #define BANHEIROS_MEDKIT_Y                  (BANHEIROS_PLAT_Y - BANHEIROS_MEDKIT_H)
 
+// Prop3 (Banheiro / Sala 23) - micro ajustes de posição, escala e hitbox
+#define BANHEIROS_PROP3_CAMINHO_1           "assets/sprites/prop3.png"
+#define BANHEIROS_PROP3_CAMINHO_2           "assets/sprites/props/prop3.png"
+#define BANHEIROS_PROP3_X                   87.0f
+#define BANHEIROS_PROP3_Y                   72.0f
+#define BANHEIROS_PROP3_W                   167.0f  /* fallback/debug quando sprite ausente */
+#define BANHEIROS_PROP3_H                   83.0f
+#define BANHEIROS_PROP3_ESCALA              1.0f
+#define BANHEIROS_PROP3_USAR_TAMANHO_FIXO   1  /* 1 = usa tamanho visual fixo; hitbox acompanha desenho */
+#define BANHEIROS_PROP3_HITBOX_OFFSET_X     0.0f
+#define BANHEIROS_PROP3_HITBOX_OFFSET_Y     0.0f
+#define BANHEIROS_PROP3_HITBOX_W            (BANHEIROS_PROP3_W * BANHEIROS_PROP3_ESCALA)
+#define BANHEIROS_PROP3_HITBOX_H            (BANHEIROS_PROP3_H * BANHEIROS_PROP3_ESCALA)
+
+// Inimigo Metal_Baixa_Fusao na plataforma superior direita do Banheiro (Sala 23)
+#define BANHEIROS_INIMIGO_X                 420.0f
+#define BANHEIROS_INIMIGO_Y                 (BANHEIROS_PLAT_Y - 15.0f)
+#define BANHEIROS_BATERIA_ACOPLADA_OFFSET_X 10.0f  /* micro ajuste X: +direita / -esquerda */
+#define BANHEIROS_BATERIA_ACOPLADA_OFFSET_Y 5.0f  /* micro ajuste Y: +baixo / -cima */
+
+// Bateria coletável sobre a plataforma esquerda do Banheiro (Sala 23)
+#define BANHEIROS_BATERIA_ESQUERDA_X        60.0f
+#define BANHEIROS_BATERIA_ESQUERDA_Y        (BANHEIROS_PLAT_Y - 12.0f)
+
 // Bloco Conjunto no HUB: Numeração dos Andares + Mini Mapa Interativo da Estação
 // Ajuste HUB_MAPA_BLOCO_OFFSET_X e HUB_MAPA_BLOCO_OFFSET_Y para mover todo o grupo junto
 #define HUB_MAPA_BLOCO_BASE_X       176.0f
@@ -499,7 +531,7 @@ enum AtaqueBossZero {
 
 // Etapa 2: Textos do terminal centralizado e alerta de emergência
 #define CUTSCENE_NOME_ESTACAO           "ESTACAO ESPACIAL NEURON"
-#define CUTSCENE_DATA_HORA              "DATA: 02/12/2112  |  HORA: 14:37"
+#define CUTSCENE_DATA_HORA              "DATA: 03/12/2112  |  HORA: 14:37"
 #define CUTSCENE_TEXTO_ALERTA           "PROTOCOLO DE EMERGENCIA - EVACUACAO IMEDIATA"
 
 // Etapa 2: Tempos de digitação (typewriter), espera com cursor piscando e alerta vermelho (em segundos)
@@ -731,6 +763,7 @@ typedef struct {
     int arma_equipada;
     int arma_slot_1;
     int arma_slot_2;
+    int arma_slot_3;
     float barra_vida;
     float barra_radio;
     float barra_agua;
@@ -739,6 +772,7 @@ typedef struct {
     int bateria_qtd;
     int timer_dano;
     bool morreu;
+    bool debug_invulneravel;
 
     bool possui_scanner;
     bool scanner_ativo;
@@ -909,6 +943,7 @@ typedef struct {
 
     float temperatura;
     float agua_atual;
+    float timer_poca_estufa;
     bool recebendo_calor;
     bool recebendo_calor_jogador;
     bool recebendo_calor_soprador;
@@ -937,8 +972,11 @@ typedef struct {
     float timer_eletrificado;
     float timer_cooldown_choque;
     bool sendo_atraido_ima;
-    float vel_x_arremesso;
     bool preso_topo_escada;
+    bool ima_normalizado;
+    float vel_x_arremesso;
+    int bateria_acoplada; /* indice em baterias[] ou -1 */
+    bool caindo_pos_gasoso; /* caiu por resfriamento apos estado gasoso */
 
     bool boss_fragmento_ativo[BOSS_ZERO_FRAGMENTOS];
     int boss_fragmento_estado[BOSS_ZERO_FRAGMENTOS];
