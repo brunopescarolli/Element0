@@ -1933,16 +1933,25 @@ void atualizar_inimigo(Inimigo *anomalia, Jogador *faxineiro,
                 } else if (anomalia->sala_origem == ELETRICA_SALA_ID ||
                            (faxineiro && faxineiro->tutorial_sala1_feito)) {
                     margem_vertical = ELETRICA_INIMIGO_DETECCAO_VERTICAL;
+                } else if (anomalia->sala_origem == SALA19_SALA_ID) {
+                    margem_vertical = SALA19_REFRATARIO_DETECCAO_VERTICAL;
                 }
                 bool toque_vertical = (player_bottom >= anomalia_top - margem_vertical) &&
                                       (player_top <= anomalia_bottom + margem_vertical);
 
-                if (abs_dist_x <= anomalia->raio_visao && toque_vertical) {
+                bool eh_refratario_sala19 = (anomalia->sala_origem == SALA19_SALA_ID);
+                bool avistou_jogador = (abs_dist_x <= anomalia->raio_visao && toque_vertical);
+                if (eh_refratario_sala19 && anomalia->alerta_jogador_ativo && sala_atual == anomalia->sala_origem) {
+                    /* Persistência: após avistar o jogador na sala 19, mantém perseguição */
+                    avistou_jogador = true;
+                }
+
+                if (avistou_jogador) {
                     if (!anomalia->alerta_jogador_ativo || anomalia->timer_agro <= 0) {
                         anomalia->timer_alerta = INIMIGO_TEMPO_ALERTA_SEG;
                         anomalia->alerta_jogador_ativo = true;
                     }
-                    anomalia->timer_agro = ELETRICA_INIMIGO_TEMPO_AGRO_FRAMES;
+                    anomalia->timer_agro = eh_refratario_sala19 ? SALA19_REFRATARIO_AGRO_FRAMES : ELETRICA_INIMIGO_TEMPO_AGRO_FRAMES;
                     float alvo_x = faxineiro->x;
                     if (eh_caixa_laboratorio) {
                         if (alvo_x < limite_min_anomalia) alvo_x = limite_min_anomalia;
@@ -1968,7 +1977,7 @@ void atualizar_inimigo(Inimigo *anomalia, Jogador *faxineiro,
                 if (anomalia->timer_agro <= 0) {
                     anomalia->raio_visao = (anomalia->sala_origem == ELETRICA_SALA_ID)
                         ? ELETRICA_INIMIGO_RAIO_VISAO
-                        : 180.0f;
+                        : ((anomalia->sala_origem == SALA19_SALA_ID) ? SALA19_REFRATARIO_RAIO_VISAO : 180.0f);
                     anomalia->alerta_jogador_ativo = false;
                 }
             } else {
@@ -2159,6 +2168,7 @@ void atualizar_inimigo(Inimigo *anomalia, Jogador *faxineiro,
                 float pe_anomalia = anomalia->y + anomalia->h / 2.0;
 
                 if (pe_anomalia > esc.y + 4.0 && pe_anomalia - anomalia->h < esc.y + esc.h) {
+                    if (anomalia->sala_origem == SALA19_SALA_ID) continue;
                     if (esc.direcao == 1 && anomalia->vel_x_atual < 0 && anomalia->x - anomalia->w / 2.0 >= esc.x + esc.w - 5.0 && futuro_x - anomalia->w / 2.0 < esc.x + esc.w) {
                         bateu_parede = true;
                     } else if (esc.direcao == -1 && anomalia->vel_x_atual > 0 && anomalia->x + anomalia->w / 2.0 <= esc.x + 5.0 && futuro_x + anomalia->w / 2.0 > esc.x) {

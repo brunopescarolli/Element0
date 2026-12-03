@@ -54,7 +54,7 @@
 #define ESTUFA_REFIL_2_X            425.0f
 #define ESTUFA_REFIL_Y              242.0f
 #define ESTUFA_CHAO_Y               254.0f
-#define ESTUFA_INIMIGO_SPAWN_X      400.0f
+#define ESTUFA_INIMIGO_SPAWN_X      ((float)LARGURA_MAPA * ESTUFA_PAREDE_INVISIVEL_PCT) + 10.0F
 #define ESTUFA_INIMIGO_SPAWN_Y      (ESTUFA_CHAO_Y - 15.0f)
 #define ESTUFA_POCA_X               390.0f
 #define ESTUFA_POCA_Y               (ESTUFA_CHAO_Y - 10.0f)
@@ -67,6 +67,32 @@
 #define LAB_GASOSO_SALA_ID          16
 #define HALL_2_SALA_ID              12
 #define EVACUACAO_SALA_ID           18
+
+// Sala 18 (Evacuacao): mini nave de fuga
+#define NAVE_SPRITE_CAMINHO         "assets/sprites/nave.png"
+#define NAVE_X                      320.0f
+#define NAVE_Y                      140.0f
+#define NAVE_LARGURA                160.0f
+#define NAVE_ALTURA                 80.0f
+#define NAVE_RAIO_INTERACAO         46.0f
+#define NAVE_OFFSET_SAIDA_X         0
+#define NAVE_NEGADO_TEMPO           1.5f
+
+// Cutscene de fuga: estacao e nave saindo pela direita
+#define FUGA_NAVE_SAIDA_Y           64.0f
+#define FUGA_NAVE_ESTACAO_Y         150.0f
+#define NAVE_FUGA_ESCALA            (1.0f / 13.0f)
+#define NAVE_FUGA_INICIO_X          180.0f
+#define NAVE_FUGA_INICIO_Y          20.0f
+#define FUGA_NAVE_VEL_BASE          28.0f
+#define FUGA_NAVE_FATOR_DISTANCIA   0.65f
+#define FUGA_TEMPO_SAIDA_SALA       1.8f
+#define FUGA_TEMPO_FADE_OUT_SALA    1.0f
+#define FUGA_TEMPO_ESTACAO_FADE_IN  1.0f
+#define FUGA_TEMPO_ESTACAO          4.0f
+#define FUGA_TEMPO_FADE_OUT_FINAL   1.5f
+#define FUGA_TEMPO_ALTERNANCIA      1.8f
+
 #define LAB_LIQUIDO_CAIXA_X1        85.0f
 #define LAB_LIQUIDO_CAIXA_Y1        40.0f
 #define LAB_LIQUIDO_CAIXA_X2        250.0f
@@ -441,16 +467,35 @@ enum AtaqueBossZero {
 #define MINI_MAPA_RAIO_FECHAR       40.0f
 
 // Terminal da Central (Sala 21) - comunicacao Neuron/Terra e protocolo
+// Micro-ajustes visuais/interacao do monitor da sala 21 (valores padrao preservados)
 #define CENTRAL_SALA_ID                 21
-#define TERMINAL_CENTRAL_X              240.0f
-#define TERMINAL_CENTRAL_Y              216.0f
-#define TERMINAL_CENTRAL_TELA_X1        231.0f
-#define TERMINAL_CENTRAL_TELA_Y1        220.0f
-#define TERMINAL_CENTRAL_TELA_X2        249.0f
-#define TERMINAL_CENTRAL_TELA_Y2        232.0f
-#define TERMINAL_CENTRAL_RAIO_PROMPT    28.0f
-#define TERMINAL_CENTRAL_RAIO_ACAO      32.0f
-#define TERMINAL_CENTRAL_RAIO_FECHAR    40.0f
+#define SALA21_MONITOR_X                240.0f
+#define SALA21_MONITOR_Y                203.0f
+#define SALA21_MONITOR_W                34.0f
+#define SALA21_MONITOR_H                20.0f
+#define SALA21_MONITOR_TELA_OFFSET_X1   3.0f
+#define SALA21_MONITOR_TELA_OFFSET_Y1   4.0f
+#define SALA21_MONITOR_TELA_OFFSET_X2   3.0f  /* recuo a partir da borda direita */
+#define SALA21_MONITOR_TELA_OFFSET_Y2   0.0f  /* recuo a partir da borda inferior (H) */
+#define SALA21_MONITOR_INDICADOR_CX_OFF 0.0f
+#define SALA21_MONITOR_INDICADOR_CY_OFF 10.0f
+#define SALA21_MONITOR_INDICADOR_MEIA   2.0f
+#define SALA21_MONITOR_INDICADOR_GLOW   3.0f
+#define SALA21_MONITOR_PROMPT_Y_OFF     12.0f /* acima do topo do monitor (ty1 - offset) */
+#define SALA21_MONITOR_RAIO_PROMPT      28.0f
+#define SALA21_MONITOR_RAIO_ACAO        32.0f
+#define SALA21_MONITOR_RAIO_FECHAR      40.0f
+
+/* Aliases de compatibilidade (logica/interacao existentes usam TERMINAL_CENTRAL_*) */
+#define TERMINAL_CENTRAL_X              SALA21_MONITOR_X
+#define TERMINAL_CENTRAL_Y              SALA21_MONITOR_Y
+#define TERMINAL_CENTRAL_TELA_X1        (SALA21_MONITOR_X - (SALA21_MONITOR_W * 0.5f) + SALA21_MONITOR_TELA_OFFSET_X1)
+#define TERMINAL_CENTRAL_TELA_Y1        (SALA21_MONITOR_Y + SALA21_MONITOR_TELA_OFFSET_Y1)
+#define TERMINAL_CENTRAL_TELA_X2        (SALA21_MONITOR_X + (SALA21_MONITOR_W * 0.5f) - SALA21_MONITOR_TELA_OFFSET_X2)
+#define TERMINAL_CENTRAL_TELA_Y2        (SALA21_MONITOR_Y + SALA21_MONITOR_H - SALA21_MONITOR_TELA_OFFSET_Y2)
+#define TERMINAL_CENTRAL_RAIO_PROMPT    SALA21_MONITOR_RAIO_PROMPT
+#define TERMINAL_CENTRAL_RAIO_ACAO      SALA21_MONITOR_RAIO_ACAO
+#define TERMINAL_CENTRAL_RAIO_FECHAR    SALA21_MONITOR_RAIO_FECHAR
 // Layout 2/3 chat principal + 1/3 SecurityAI (modal Central)
 #define TERMINAL_CENTRAL_MODAL_X1       16.0f
 #define TERMINAL_CENTRAL_MODAL_Y1       30.0f
@@ -470,6 +515,88 @@ enum AtaqueBossZero {
 #define TERMINAL_CENTRAL_LINHA_MAX      128
 #define TERMINAL_CENTRAL_SCROLLBAR_W    6.0f
 #define TERMINAL_CENTRAL_FONTE_ESCALA   0.80f
+
+// ============================================================================
+// SALA 19 (AREA COMUM) - ALAVANCA + MAQUINA DE REFRIGERANTE + REFRATARIO_BLINDADO
+// Micro-ajustes: posições, dimensões, ângulos, tempos e constantes de física.
+// ============================================================================
+#define SALA19_SALA_ID                      19
+
+/* Refratario_Blindado (spawna no chão da sala 19) */
+#define REFRATARIO_SALA_ID                  SALA19_SALA_ID
+#define REFRATARIO_SPAWN_X                  110.0f
+#define REFRATARIO_SPAWN_Y                  239.0f  /* centro Y no chão (254 - h/2) */
+#define SALA19_REFRATARIO_RAIO_VISAO        520.0f  /* percepção ampliada na sala 19 */
+#define SALA19_REFRATARIO_DETECCAO_VERTICAL 220.0f  /* detecta jogador em escadas/plataformas */
+#define SALA19_REFRATARIO_AGRO_FRAMES       1800    /* perseguição persistente após avistar (~30s a 60fps) */
+
+/* Escadas da sala 19 (padrão sala 1: degraus/rampas com w=32,h=32, direcao=-1, sem colisão por trás) */
+#define SALA19_ESCADA1_X                    2096.0f
+#define SALA19_ESCADA1_Y                    222.0f
+#define SALA19_ESCADA1_W                    32.0f
+#define SALA19_ESCADA1_H                    32.0f
+#define SALA19_ESCADA1_DIR                  (1)
+#define SALA19_ESCADA1_DUP_X                296.0f
+#define SALA19_ESCADA1_DUP_Y                158.0f
+#define SALA19_ESCADA1_DUP_W                96.0f
+#define SALA19_ESCADA1_DUP_H                96.0f
+#define SALA19_ESCADA1_DUP_DIR              (1)
+#define SALA19_ESCADA1_DUP_INVISIVEL        1
+#define SALA19_ESCADA2_X                    3028.0f
+#define SALA19_ESCADA2_Y                    190.0f
+#define SALA19_ESCADA2_W                    32.0f
+#define SALA19_ESCADA2_H                    32.0f
+#define SALA19_ESCADA2_DIR                  (1)
+#define SALA19_ESCADA3_X                    3060.0f
+#define SALA19_ESCADA3_Y                    158.0f
+#define SALA19_ESCADA3_W                    32.0f
+#define SALA19_ESCADA3_H                    32.0f
+#define SALA19_ESCADA3_DIR                  (1)
+
+/* Plataformas fixas sala 19 (micro-ajuste rápido de posição/tamanho) */
+#define SALA19_PLAT_FIXA_X                  128.0f
+#define SALA19_PLAT_FIXA_Y                  158.0f
+#define SALA19_PLAT_FIXA_W                  352.0f
+#define SALA19_PLAT_FIXA_H                  8.0f
+#define SALA19_PLAT_EXTRA1_X                328.0f
+#define SALA19_PLAT_EXTRA1_Y                222.0f
+#define SALA19_PLAT_EXTRA1_W                32.0f
+#define SALA19_PLAT_EXTRA1_H                8.0f
+#define SALA19_PLAT_EXTRA2_X                360.0f
+#define SALA19_PLAT_EXTRA2_Y                190.0f
+#define SALA19_PLAT_EXTRA2_W                32.0f
+#define SALA19_PLAT_EXTRA2_H                8.0f
+
+/* Plataforma-alavanca: comprimento 128 (meia=64), 10° anti-horário inicial. Pivô é apoio.
+   Trigger = ponta mais alta (oposta à máquina). Sinal +1 = extremidade (+cos,+sin) a partir do pivô. */
+#define SALA19_ALAVANCA_PIVO_X              70.0f
+#define SALA19_ALAVANCA_PIVO_Y              240.0f
+#define SALA19_ALAVANCA_COMPRIMENTO         128.0f
+#define SALA19_ALAVANCA_MEIA_COMPRIMENTO    (SALA19_ALAVANCA_COMPRIMENTO * 0.5f)
+#define SALA19_ALAVANCA_ESPESSURA           8.0f   /* espessura visual/textura da prancha (metade superior 8px de 16px) */
+#define SALA19_ALAVANCA_ANGULO_INICIAL_RAD  (-0.17453292519f) /* 10° anti-horário */
+#define SALA19_ALAVANCA_ANGULO_JOGADOR_RAD  (0.08726646260f)  /* +15° do inicial (parcial, peso insuficiente) */
+#define SALA19_ALAVANCA_ANGULO_INIMIGO_RAD  (1.39626340160f)  /* 90° horário a partir do inicial (10° -> -80° = +90° sentido horário) */
+#define SALA19_ALAVANCA_ANIM_DURACAO_SEG    0.5f   /* animação suave nem brusca nem lenta */
+#define SALA19_ALAVANCA_PONTA_TRIGGER_SINAL 1.0f   /* +1 = extremidade (+cos,+sin) é a ponta alta/trigger; máquina fica no lado oposto */
+#define SALA19_ALAVANCA_PONTA_TOL_X         20.0f  /* tolerância X para detectar queda na ponta alta */
+#define SALA19_ALAVANCA_PONTA_TOL_Y         24.0f  /* tolerância Y acima da ponta alta */
+
+/* Máquina de refrigerante (sprite assets/sprites/maquina.png, fallback primitivo) */
+#define MAQUINA_REFRI_SALA_ID               SALA19_SALA_ID
+#define MAQUINA_REFRI_W                     45.0f
+#define MAQUINA_REFRI_H                     80.0f
+#define MAQUINA_REFRI_GRAVIDADE             0.30f
+#define MAQUINA_REFRI_TEMPO_VOO_SEG         0.90f
+#define MAQUINA_REFRI_ARCO_EXTRA_Y          70.0f
+#define MAQUINA_REFRI_OFFSCREEN_MARGEM      48.0f
+#define MAQUINA_REFRI_HITBOX_INFLAR_X       0.0f  /* ajuste fino de hitbox letal */
+#define MAQUINA_REFRI_HITBOX_INFLAR_Y       0.0f
+#define MAQUINA_REFRI_ANGULO_VOO_RAD        (1.57079632679f) /* 90° durante o voo */
+#define MAQUINA_REFRI_ANGULO_POUSO_RAD      (1.57079632679f) /* 90° tombada no chão */
+#define MAQUINA_REFRI_ROTACAO_VEL_RAD       (3.14159265359f) /* velocidade de rotação em voo (rad/s) */
+#define MAQUINA_REFRI_CHAO_Y                254.0f /* linha do chão da sala 19 para pouso */
+#define MAQUINA_REFRI_POUSO_OFFSET_Y        0.0f   /* ajuste fino: + desce, - sobe (após cálculo rotacionado) */
 
 // ============================================================================
 // CONFIGURAÇÕES DA CUTSCENE DE ABERTURA (Fáceis de ajustar manualmente)
@@ -578,7 +705,9 @@ enum GameState {
     ESTADO_RECORDES,
     MENU_TABELA_PERIODICA,
     ESTADO_JOGANDO,
-    ESTADO_PAUSADO
+    ESTADO_PAUSADO,
+    ESTADO_CUTSCENE_FUGA,
+    ESTADO_VITORIA
 };
 
 enum EtapaCutsceneAbertura {
@@ -587,6 +716,15 @@ enum EtapaCutsceneAbertura {
     CUTSCENE_ETAPA_TERMINAL_DIGITANDO,
     CUTSCENE_ETAPA_TERMINAL_ESPERA,
     CUTSCENE_ETAPA_TERMINAL_ALERTA
+};
+
+enum EtapaCutsceneFuga {
+    FUGA_ETAPA_SAIDA_SALA = 0,
+    FUGA_ETAPA_FADE_OUT_SALA,
+    FUGA_ETAPA_ESTACAO_FADE_IN,
+    FUGA_ETAPA_ESTACAO,
+    FUGA_ETAPA_FADE_OUT_FINAL,
+    FUGA_ETAPA_VITORIA
 };
 
 enum ConfigSlot {
@@ -738,6 +876,20 @@ typedef struct {
     int tecla_soltar;
     int tecla_entrar;
 } Controles;
+
+typedef struct {
+    float x, y;
+    bool jogador_perto;
+    bool jogador_dentro;
+    float negado_timer;
+} NaveSala18;
+
+#define MAX_RECORDES 10
+
+typedef struct {
+    char nome[32];
+    float tempo;
+} RecordeRun;
 
 typedef struct {
     float x, y;

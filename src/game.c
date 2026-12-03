@@ -3,6 +3,7 @@
 #include "player.h"
 #include "enemy.h"
 #include "elementos.h"
+#include "weapon.h"
 
 static int scan_dbg_conta(const bool *arr) {
     int c = 0;
@@ -108,9 +109,23 @@ static void garantir_background_sala(Game *game, int sala) {
         case 16:
             game->sprites.backgrounds[16] = carregar_sprite_seguro("assets/sprites/background/lab_gasoso.jpg");
             break;
+        case 18:
+            game->sprites.backgrounds[18] = carregar_bitmap_fallback2(
+                "assets/sprites/background/evacuacao.jpg",
+                "assets/sprites/background/escadaria.jpg");
+            break;
+        case 19:
+            game->sprites.backgrounds[19] = carregar_bitmap_fallback2(
+                "assets/sprites/background/comum.jpg",
+                "assets/sprites/background/central.jpg");
+            break;
         case 20:
             game->sprites.backgrounds[20] = carregar_bitmap_fallback2(
                 ALA_MEDICA_BG_CAMINHO_1, ALA_MEDICA_BG_CAMINHO_2);
+            break;
+        case 21:
+            game->sprites.backgrounds[21] = carregar_bitmap_fallback2(
+                "assets/sprites/background/central.jpg", NULL);
             break;
         case 22:
             game->sprites.backgrounds[22] = carregar_bitmap_fallback4(
@@ -694,6 +709,231 @@ static void sortear_e_configurar_inimigo_estufa(Inimigo *inimigo) {
     inimigo->caindo_pos_gasoso = false;
 }
 
+static void obter_ponta_trigger_alavanca_sala19(float angulo, float *px, float *py) {
+    float pivo_x = SALA19_ALAVANCA_PIVO_X;
+    float pivo_y = SALA19_ALAVANCA_PIVO_Y;
+    float meia = SALA19_ALAVANCA_MEIA_COMPRIMENTO;
+    float sinal = SALA19_ALAVANCA_PONTA_TRIGGER_SINAL; /* ponta mais alta (oposta à máquina) */
+    *px = pivo_x + cosf(angulo) * meia * sinal;
+    *py = pivo_y + sinf(angulo) * meia * sinal;
+}
+
+static void obter_pos_repouso_maquina_sala19(float angulo, float *mx, float *my) {
+    float pivo_x = SALA19_ALAVANCA_PIVO_X;
+    float pivo_y = SALA19_ALAVANCA_PIVO_Y;
+    float meia = SALA19_ALAVANCA_MEIA_COMPRIMENTO;
+    float sinal_maquina = -SALA19_ALAVANCA_PONTA_TRIGGER_SINAL; /* lado oposto ao trigger */
+    float base_x = pivo_x + cosf(angulo) * (meia - MAQUINA_REFRI_W * 0.5f) * sinal_maquina;
+    float base_y = pivo_y + sinf(angulo) * (meia - MAQUINA_REFRI_W * 0.5f) * sinal_maquina;
+    *mx = base_x - (MAQUINA_REFRI_W * 0.5f);
+    *my = base_y - MAQUINA_REFRI_H;
+}
+
+static void resetar_gangorra_maquina_refri(Game *game) {
+    if (!game) return;
+    game->alavanca_ativada_jogador = false;
+    game->alavanca_ativada_inimigo = false;
+    game->maquina_refri_ativa = true;
+    game->maquina_refri_lancada = false;
+    game->maquina_refri_resolvida = false;
+    game->alavanca_angulo = SALA19_ALAVANCA_ANGULO_INICIAL_RAD;
+    game->alavanca_angulo_alvo = SALA19_ALAVANCA_ANGULO_INICIAL_RAD;
+    game->alavanca_anim_t = 0.0f;
+    game->alavanca_anim_dur = SALA19_ALAVANCA_ANIM_DURACAO_SEG;
+    obter_pos_repouso_maquina_sala19(game->alavanca_angulo, &game->maquina_refri_x, &game->maquina_refri_y);
+    game->maquina_refri_vx = 0.0f;
+    game->maquina_refri_vy = 0.0f;
+    game->maquina_refri_angulo = 0.0f;
+}
+
+/* ------------------------------------------------------------------ */
+/* Persistencia do puzzle da Sala 19 (alavanca + maquina de refrigerante).
+   Arquivo proprio (estado_sala19.dat), independente do layout binario de
+   save/load em elementos.c. */
+/* ------------------------------------------------------------------ */
+typedef struct {
+    unsigned int magic;
+    unsigned int versao;
+    int alavanca_ativada_inimigo;
+    int alavanca_ativada_jogador;
+    float alavanca_angulo;
+    int maquina_refri_lancada;
+    int maquina_refri_resolvida;
+    float maquina_refri_x;
+    float maquina_refri_y;
+    float maquina_refri_angulo;
+} EstadoSala19Persistido;
+
+#define ESTADO_SALA19_MAGIC  0x5331394Cu  /* 'S19L' */
+#define ESTADO_SALA19_VERSAO 1u
+
+static void obter_caminho_estado_sala19(char *buf, size_t n) {
+    const char *save = caminho_arquivo_save();
+    const char *barra = NULL;
+    for (const char *p = save; p && *p; ++p) {
+        if (*p == '\\' || *p == '/') barra = p;
+    }
+    if (barra) {
+        size_t prefixo = (size_t)(barra - save) + 1;
+        if (prefixo >= n) prefixo = 0;
+        memcpy(buf, save, prefixo);
+        buf[prefixo] = '\0';
+        snprintf(buf + prefixo, n - prefixo, "estado_sala19.dat");
+    } else {
+        snprintf(buf, n, "estado_sala19.dat");
+    }
+}
+
+static void salvar_estado_sala19(const Game *game) {
+    if (!game) return;
+    char caminho[1200];
+    obter_caminho_estado_sala19(caminho, sizeof(caminho));
+    EstadoSala19Persistido dados;
+    memset(&dados, 0, sizeof(dados));
+    dados.magic = ESTADO_SALA19_MAGIC;
+    dados.versao = ESTADO_SALA19_VERSAO;
+    dados.alavanca_ativada_inimigo = game->alavanca_ativada_inimigo ? 1 : 0;
+    dados.alavanca_ativada_jogador = game->alavanca_ativada_jogador ? 1 : 0;
+    dados.alavanca_angulo = game->alavanca_angulo;
+    dados.maquina_refri_lancada = game->maquina_refri_lancada ? 1 : 0;
+    dados.maquina_refri_resolvida = game->maquina_refri_resolvida ? 1 : 0;
+    dados.maquina_refri_x = game->maquina_refri_x;
+    dados.maquina_refri_y = game->maquina_refri_y;
+    dados.maquina_refri_angulo = game->maquina_refri_angulo;
+    if (dados.alavanca_ativada_inimigo && !dados.maquina_refri_resolvida) {
+        /* Persiste sempre a maquina tombada (90 graus) no chao, mesmo se o
+           save/quit ocorrer durante a queda. */
+        float c = fabsf(cosf(MAQUINA_REFRI_ANGULO_POUSO_RAD));
+        float s = fabsf(sinf(MAQUINA_REFRI_ANGULO_POUSO_RAD));
+        float half_h_rot = (MAQUINA_REFRI_W * s + MAQUINA_REFRI_H * c) * 0.5f;
+        float cx = dados.maquina_refri_x + MAQUINA_REFRI_W * 0.5f;
+        float cy = MAQUINA_REFRI_CHAO_Y - half_h_rot + MAQUINA_REFRI_POUSO_OFFSET_Y;
+        dados.maquina_refri_x = cx - MAQUINA_REFRI_W * 0.5f;
+        dados.maquina_refri_y = cy - MAQUINA_REFRI_H * 0.5f;
+        dados.maquina_refri_angulo = MAQUINA_REFRI_ANGULO_POUSO_RAD;
+        dados.maquina_refri_lancada = 1;
+        dados.maquina_refri_resolvida = 1;
+        dados.alavanca_angulo = SALA19_ALAVANCA_ANGULO_INIMIGO_RAD;
+    }
+    FILE *f = fopen(caminho, "wb");
+    if (!f) return;
+    fwrite(&dados, sizeof(dados), 1, f);
+    fclose(f);
+}
+
+static bool carregar_estado_sala19(EstadoSala19Persistido *out) {
+    if (!out) return false;
+    char caminho[1200];
+    obter_caminho_estado_sala19(caminho, sizeof(caminho));
+    FILE *f = fopen(caminho, "rb");
+    if (!f) return false;
+    EstadoSala19Persistido dados;
+    size_t lido = fread(&dados, sizeof(dados), 1, f);
+    fclose(f);
+    if (lido != 1 || dados.magic != ESTADO_SALA19_MAGIC || dados.versao != ESTADO_SALA19_VERSAO) {
+        return false;
+    }
+    *out = dados;
+    return true;
+}
+
+static void restaurar_estado_sala19(Game *game) {
+    if (!game) return;
+    /* Base segura: puzzle zerado (porta 19->21 bloqueada, maquina no repouso). */
+    resetar_gangorra_maquina_refri(game);
+
+    EstadoSala19Persistido dados;
+    if (!carregar_estado_sala19(&dados) || !dados.alavanca_ativada_inimigo) return;
+
+    game->alavanca_ativada_inimigo = true;
+    game->alavanca_ativada_jogador = (dados.alavanca_ativada_jogador != 0);
+    /* Gatilho acionado pelo inimigo: alavanca fica no angulo final. */
+    game->alavanca_angulo = SALA19_ALAVANCA_ANGULO_INIMIGO_RAD;
+    game->alavanca_angulo_alvo = SALA19_ALAVANCA_ANGULO_INIMIGO_RAD;
+    game->alavanca_anim_t = game->alavanca_anim_dur;
+
+    if (dados.maquina_refri_resolvida) {
+        game->maquina_refri_resolvida = true;
+        game->maquina_refri_lancada = true;
+        game->maquina_refri_x = dados.maquina_refri_x;
+        game->maquina_refri_y = dados.maquina_refri_y;
+        game->maquina_refri_angulo = dados.maquina_refri_angulo;
+    } else {
+        /* Queda interrompida por save/quit: pousa tombada (90 graus) na mesma coluna. */
+        float c = fabsf(cosf(MAQUINA_REFRI_ANGULO_POUSO_RAD));
+        float s = fabsf(sinf(MAQUINA_REFRI_ANGULO_POUSO_RAD));
+        float half_h_rot = (MAQUINA_REFRI_W * s + MAQUINA_REFRI_H * c) * 0.5f;
+        float cx = dados.maquina_refri_x + MAQUINA_REFRI_W * 0.5f;
+        float cy = MAQUINA_REFRI_CHAO_Y - half_h_rot + MAQUINA_REFRI_POUSO_OFFSET_Y;
+        game->maquina_refri_x = cx - MAQUINA_REFRI_W * 0.5f;
+        game->maquina_refri_y = cy - MAQUINA_REFRI_H * 0.5f;
+        game->maquina_refri_angulo = MAQUINA_REFRI_ANGULO_POUSO_RAD;
+        game->maquina_refri_lancada = true;
+        game->maquina_refri_resolvida = true;
+    }
+    game->maquina_refri_vx = 0.0f;
+    game->maquina_refri_vy = 0.0f;
+    game->maquina_refri_ativa = true;
+}
+
+static void apagar_estado_sala19(void) {
+    char caminho[1200];
+    obter_caminho_estado_sala19(caminho, sizeof(caminho));
+    remove(caminho);
+}
+
+static void sortear_e_configurar_inimigo_refratario_central(Inimigo *inimigo) {
+    int z = sortear_elemento_por_grupo("Refratario_Blindado");
+    if (z < 0 || z > MAX_ELEMENTOS) {
+        printf("ERRO [sortear_e_configurar_inimigo_refratario_central]: Falha ao sortear 'Refratario_Blindado'!\n");
+        inimigo->ativo = false;
+        return;
+    }
+    DadosElemento elem = tabela_periodica[z];
+
+    inimigo->x = REFRATARIO_SPAWN_X;
+    inimigo->y = REFRATARIO_SPAWN_Y;
+    inimigo->w = 40.0f;
+    inimigo->h = 30.0f;
+    inimigo->velocidade = 0.5f;
+    inimigo->raio_visao = 180.0f;
+    inimigo->vel_y = 0.0f;
+    inimigo->vel_x_atual = 0.0f;
+    inimigo->no_chao = true;
+    inimigo->sala_origem = REFRATARIO_SALA_ID;
+    inimigo->alvo_x = REFRATARIO_SPAWN_X;
+    inimigo->numero_atomico = z;
+    inimigo->tipo_reacao_agua = elem.tipo_reacao_agua;
+    inimigo->explode_na_agua = elem.explode_na_agua;
+    inimigo->tipo_grupo_gameplay = elem.tipo_grupo_gameplay;
+    inimigo->temperatura = TEMP_ESTACAO;
+    inimigo->agua_atual = 0.0f;
+    inimigo->recebendo_calor = false;
+    inimigo->recebendo_calor_jogador = false;
+    inimigo->recebendo_calor_soprador = false;
+    inimigo->sendo_atraido_ima = false;
+    inimigo->preso_topo_escada = false;
+    inimigo->ima_normalizado = false;
+    inimigo->vel_x_arremesso = 0.0f;
+    inimigo->hp_max = (elem.pontos_de_vida_dureza > 0.0f) ? elem.pontos_de_vida_dureza : 80.0f;
+    inimigo->hp = inimigo->hp_max;
+    inimigo->morto = false;
+    inimigo->ativo = true;
+    inimigo->estado_atual = SOLIDO;
+    inimigo->cor = al_map_rgb(elem.cor_r, elem.cor_g, elem.cor_b);
+    inimigo->frame_atual = 0;
+    inimigo->tempo_animacao = 0;
+    inimigo->frame_animacao = 0;
+    inimigo->direcao_atual = DIR_DIREITA;
+    inimigo->timer_resfriamento = 0;
+    inimigo->timer_agro = 0;
+    inimigo->timer_patrulha = 0;
+    inimigo->timer_alerta = 0.0f;
+    inimigo->alerta_jogador_ativo = false;
+    inimigo->timer_eletrificado = 0.0f;
+    inimigo->timer_cooldown_choque = 0.0f;
+}
+
 static Inimigo *obter_inimigo_da_sala(Game *game, int sala) {
     if (sala == DEPOSITO_SALA_ID) return &game->capsula_deposito;
     if (sala == 11) return &game->inimigo_eletrica;
@@ -704,6 +944,7 @@ static Inimigo *obter_inimigo_da_sala(Game *game, int sala) {
     if (sala == ALA_MEDICA_SALA_ID) return &game->inimigo_ala_medica;
     if (sala == BANHEIROS_SALA_ID) return &game->inimigo_banheiro;
     if (sala == ESTUFA_SALA_ID) return &game->inimigo_estufa;
+    if (sala == REFRATARIO_SALA_ID) return &game->inimigo_refratario_central;
     return &game->anomalia;
 }
 
@@ -922,6 +1163,77 @@ static const char *obter_fala_reacao_agua_inimigo(const Inimigo *inimigo) {
     return FALA_SCAN_REACAO_PADRAO;
 }
 
+static void salvar_tempo_run(float tempo) {
+    FILE *f = fopen("tempo_run.dat", "wb");
+    if (f) {
+        fwrite(&tempo, sizeof(float), 1, f);
+        fclose(f);
+    }
+}
+
+static float carregar_tempo_run(void) {
+    float tempo = 0.0f;
+    FILE *f = fopen("tempo_run.dat", "rb");
+    if (f) {
+        if (fread(&tempo, sizeof(float), 1, f) != 1 || tempo < 0.0f) {
+            tempo = 0.0f;
+        }
+        fclose(f);
+    }
+    return tempo;
+}
+
+static int carregar_recordes(RecordeRun *lista, int max_itens) {
+    if (!lista || max_itens <= 0) return 0;
+    FILE *f = fopen("recordes.dat", "rb");
+    if (!f) return 0;
+    int total = 0;
+    if (fread(&total, sizeof(int), 1, f) != 1 || total < 0) {
+        fclose(f);
+        return 0;
+    }
+    if (total > max_itens) total = max_itens;
+    int lidos = (int)fread(lista, sizeof(RecordeRun), (size_t)total, f);
+    fclose(f);
+    return lidos;
+}
+
+static void registrar_recorde(const char *nome, float tempo) {
+    RecordeRun lista[MAX_RECORDES + 1];
+    int total = carregar_recordes(lista, MAX_RECORDES);
+    RecordeRun novo;
+    memset(&novo, 0, sizeof(novo));
+    if (nome && nome[0] != '\0') {
+        snprintf(novo.nome, sizeof(novo.nome), "%s", nome);
+    } else {
+        snprintf(novo.nome, sizeof(novo.nome), "Anonimo");
+    }
+    novo.tempo = (tempo >= 0.0f) ? tempo : 0.0f;
+    lista[total++] = novo;
+
+    for (int i = 0; i < total - 1; i++) {
+        for (int j = i + 1; j < total; j++) {
+            if (lista[j].tempo < lista[i].tempo) {
+                RecordeRun tmp = lista[i];
+                lista[i] = lista[j];
+                lista[j] = tmp;
+            }
+        }
+    }
+    if (total > MAX_RECORDES) total = MAX_RECORDES;
+
+    FILE *f = fopen("recordes.dat", "wb");
+    if (f) {
+        fwrite(&total, sizeof(int), 1, f);
+        fwrite(lista, sizeof(RecordeRun), (size_t)total, f);
+        fclose(f);
+    }
+}
+
+static void resetar_recordes(void) {
+    remove("recordes.dat");
+}
+
 static void salvar_estado_atual(Game *game) {
     printf("[SCAN-DBG] salvar_estado_atual: sala=%d desc=%d novo=%d\n",
            game->sala_atual, scan_dbg_conta(game->descoberto_global), scan_dbg_conta(game->novo_na_tabela));
@@ -932,6 +1244,151 @@ static void salvar_estado_atual(Game *game) {
                 &game->capsula_deposito, &game->inimigo_lab_liquido, &game->inimigo_lab_gasoso,
                 &game->inimigo_lab_solidos, &game->inimigo_ala_medica, &game->inimigo_banheiro,
                 game->puzzle_eletrica_resolvido, game->descoberto_global, game->descobridor_global, game->novo_na_tabela, game->descoberto_run);
+    salvar_estado_sala19(game);
+    salvar_tempo_run(game->tempo_run_segundos);
+}
+
+static float suavizar_fuga(float p) {
+    if (p < 0.0f) p = 0.0f;
+    if (p > 1.0f) p = 1.0f;
+    return p * p * (3.0f - 2.0f * p);
+}
+
+static bool jogador_perto_da_nave(const Game *game) {
+    if (!game || game->sala_atual != EVACUACAO_SALA_ID || game->jogador_na_nave) return false;
+    return fabsf(game->faxineiro.x - game->nave.x) <= NAVE_RAIO_INTERACAO;
+}
+
+static void embarcar_na_nave(Game *game) {
+    if (!game) return;
+    game->jogador_na_nave = true;
+    game->nave.jogador_dentro = true;
+    game->nave.jogador_perto = false;
+    game->nave.negado_timer = 0.0f;
+    game->input = (Input){0.0f, false, false, false, false, false, false, false};
+    game->faxineiro.x = game->nave.x;
+    game->faxineiro.y = 180.0f - (game->faxineiro.h / 2.0f);
+    game->faxineiro.vel_y = 0.0f;
+    game->faxineiro.vel_x_knockback = 0.0f;
+    game->faxineiro.escalando = false;
+    game->faxineiro.esta_andando = false;
+    game->faxineiro.frame_atual = 0;
+    game->faxineiro.alpha_spawn = 0.0f;
+}
+
+static void sair_da_nave(Game *game) {
+    if (!game) return;
+    game->jogador_na_nave = false;
+    game->nave.jogador_dentro = false;
+    game->nave.jogador_perto = true;
+    game->faxineiro.x = game->nave.x - NAVE_OFFSET_SAIDA_X;
+    if (game->faxineiro.x < 12.0f) game->faxineiro.x = 12.0f;
+    game->faxineiro.y = 180.0f - (game->faxineiro.h / 2.0f);
+    game->faxineiro.vel_y = 0.0f;
+    game->faxineiro.no_chao = true;
+    game->faxineiro.escalando = false;
+    game->faxineiro.alpha_spawn = 1.0f;
+    game->input = (Input){0.0f, false, false, false, false, false, false, false};
+}
+
+static void iniciar_cutscene_fuga(Game *game) {
+    if (!game) return;
+    game->etapa_fuga = FUGA_ETAPA_SAIDA_SALA;
+    game->fuga_timer = 0.0f;
+    game->fuga_anim_tempo = 0.0f;
+    game->nave_fuga_x = NAVE_X;
+    game->nave_fuga_y = NAVE_Y;
+    game->tempo_run_segundos = 0.0f;
+    game->run_timer_ativo = true;
+    game->jogador_na_nave = true;
+    game->nave.jogador_dentro = true;
+    game->nave.jogador_perto = false;
+    game->input = (Input){0.0f, false, false, false, false, false, false, false};
+    game->soprador.ativo = false;
+    game->faxineiro.ima_ativo = false;
+    game->faxineiro.escalando = false;
+    game->faxineiro.esta_andando = false;
+    game->estado_jogo = ESTADO_CUTSCENE_FUGA;
+    garantir_background_sala(game, EVACUACAO_SALA_ID);
+    garantir_bg_estacao(game);
+    liberar_backgrounds_nao_usados(game, EVACUACAO_SALA_ID, -1);
+}
+
+static void tentar_decolar(Game *game) {
+    if (!game) return;
+    if (!game->mostrar_hitbox && neutronio_vivo_no_lab_solidos(game)) {
+        instanciar_texto_flutuante(game->textos_flutuantes, MAX_TEXTOS_FLUTUANTES,
+                                   game->nave.x, game->nave.y - (NAVE_ALTURA * 0.5f) - 14.0f,
+                                   FALA_NAVE_ACESSO_NEGADO, al_map_rgb(255, 70, 70));
+        game->nave.negado_timer = NAVE_NEGADO_TEMPO;
+        return;
+    }
+    game->run_timer_ativo = false;
+    registrar_recorde(game->nome_jogador, game->tempo_run_segundos);
+    salvar_estado_atual(game);
+    instanciar_texto_flutuante(game->textos_flutuantes, MAX_TEXTOS_FLUTUANTES,
+                               game->nave.x, game->nave.y - (NAVE_ALTURA * 0.5f) - 14.0f,
+                               FALA_NAVE_DECOLANDO, al_map_rgb(80, 255, 110));
+    iniciar_cutscene_fuga(game);
+}
+
+static void atualizar_cutscene_fuga(Game *game, float dt) {
+    if (!game) return;
+    game->fuga_timer += dt;
+    game->fuga_anim_tempo += dt;
+
+    if (game->etapa_fuga == FUGA_ETAPA_SAIDA_SALA) {
+        float p = game->fuga_timer / FUGA_TEMPO_SAIDA_SALA;
+        float fim = LARGURA_MAPA + NAVE_LARGURA;
+        game->nave_fuga_x = NAVE_X + (fim - NAVE_X) * suavizar_fuga(p);
+        game->nave_fuga_y = NAVE_Y;
+        if (game->fuga_timer >= FUGA_TEMPO_SAIDA_SALA) {
+            game->etapa_fuga = FUGA_ETAPA_FADE_OUT_SALA;
+            game->fuga_timer = 0.0f;
+        }
+    }
+    else if (game->etapa_fuga == FUGA_ETAPA_FADE_OUT_SALA) {
+        game->nave_fuga_x = LARGURA_MAPA + NAVE_LARGURA;
+        if (game->fuga_timer >= FUGA_TEMPO_FADE_OUT_SALA) {
+            game->etapa_fuga = FUGA_ETAPA_ESTACAO_FADE_IN;
+            game->fuga_timer = 0.0f;
+            game->fuga_anim_tempo = 0.0f;
+            game->nave_fuga_x = NAVE_FUGA_INICIO_X;
+            game->nave_fuga_y = NAVE_FUGA_INICIO_Y;
+        }
+    }
+    else if (game->etapa_fuga == FUGA_ETAPA_ESTACAO_FADE_IN) {
+        float dist = game->nave_fuga_x - NAVE_FUGA_INICIO_X;
+        if (dist < 0.0f) dist = 0.0f;
+        float vel = FUGA_NAVE_VEL_BASE + (dist * FUGA_NAVE_FATOR_DISTANCIA);
+        game->nave_fuga_x += vel * dt;
+        game->nave_fuga_y = NAVE_FUGA_INICIO_Y;
+        if (game->fuga_timer >= FUGA_TEMPO_ESTACAO_FADE_IN) {
+            game->etapa_fuga = FUGA_ETAPA_ESTACAO;
+            game->fuga_timer = 0.0f;
+        }
+    }
+    else if (game->etapa_fuga == FUGA_ETAPA_ESTACAO) {
+        float dist = game->nave_fuga_x - NAVE_FUGA_INICIO_X;
+        if (dist < 0.0f) dist = 0.0f;
+        float vel = FUGA_NAVE_VEL_BASE + (dist * FUGA_NAVE_FATOR_DISTANCIA);
+        game->nave_fuga_x += vel * dt;
+        game->nave_fuga_y = NAVE_FUGA_INICIO_Y;
+        if (game->fuga_timer >= FUGA_TEMPO_ESTACAO ||
+            game->nave_fuga_x >= LARGURA_MAPA + (NAVE_LARGURA * NAVE_FUGA_ESCALA)) {
+            game->etapa_fuga = FUGA_ETAPA_FADE_OUT_FINAL;
+            game->fuga_timer = 0.0f;
+        }
+    }
+    else if (game->etapa_fuga == FUGA_ETAPA_FADE_OUT_FINAL) {
+        if (game->fuga_timer >= FUGA_TEMPO_FADE_OUT_FINAL) {
+            game->etapa_fuga = FUGA_ETAPA_VITORIA;
+            game->fuga_timer = 0.0f;
+            game->opcao_vitoria = 0;
+            game->alpha_vitoria = 0.0f;
+            game->estado_jogo = ESTADO_VITORIA;
+        }
+    }
 }
 
 static void reiniciar_campanha(Game *game) {
@@ -945,6 +1402,17 @@ static void reiniciar_campanha(Game *game) {
     game->prop_na_frente = false;
     game->alpha_game_over = 0.0f;
     game->opcao_game_over = 0;
+    game->nave = (NaveSala18){ NAVE_X, NAVE_Y, false, false, 0.0f };
+    game->jogador_na_nave = false;
+    game->etapa_fuga = FUGA_ETAPA_SAIDA_SALA;
+    game->fuga_timer = 0.0f;
+    game->fuga_anim_tempo = 0.0f;
+    game->nave_fuga_x = NAVE_X;
+    game->nave_fuga_y = NAVE_Y;
+    game->tempo_run_segundos = 0.0f;
+    game->run_timer_ativo = true;
+    game->opcao_vitoria = 0;
+    game->alpha_vitoria = 0.0f;
     game->input = (Input){0.0f, false, false, false, false, false, false, false};
     configurar_porta_debug_hall2(game, false);
 
@@ -990,6 +1458,8 @@ static void reiniciar_campanha(Game *game) {
     game->timer_bloqueio_contexto = 0.0f;
     game->progresso_zoom_contexto = 0.0f;
     game->texto_fala_faxineiro[0] = '\0';
+    game->intro_fala_etapa = 0;
+    game->intro_fala_timer = 0.0f;
     game->sala1_tutorial_feito = false;
     game->tutorial_ima_feito = false;
     game->colisoes_preso_escadaria5 = 0;
@@ -1036,6 +1506,9 @@ static void reiniciar_campanha(Game *game) {
     sortear_e_configurar_inimigo_lab_solidos(&game->inimigo_lab_solidos);
     sortear_e_configurar_inimigo_ala_medica(&game->inimigo_ala_medica);
     sortear_e_configurar_inimigo_estufa(&game->inimigo_estufa);
+    sortear_e_configurar_inimigo_refratario_central(&game->inimigo_refratario_central);
+    resetar_gangorra_maquina_refri(game);
+    apagar_estado_sala19();
 
     for (int i = 0; i < MAX_PROJETEIS; i++) game->projeteis[i].ativo = false;
     for (int p = 0; p < MAX_PARTICULAS; p++) {
@@ -1053,6 +1526,9 @@ static void reiniciar_campanha(Game *game) {
                 &game->inimigo_lab_solidos, &game->inimigo_ala_medica, &game->inimigo_banheiro,
                 game->puzzle_eletrica_resolvido, game->descoberto_global, game->descobridor_global, game->novo_na_tabela, game->descoberto_run);
     iniciar_cutscene_abertura(game);
+    game->intro_fala_etapa = 1;
+    game->intro_fala_timer = 0.0f;
+    ativar_fala_faxineiro(game, FALA_INTRO_NOVO_JOGO_1);
 }
 
 bool game_init(Game *game) {
@@ -1092,6 +1568,7 @@ bool game_init(Game *game) {
     game->sprites.bg_estacao = NULL;
     game->sprites.bg_estacao2 = NULL;
     game->sprites.bg_escadaria = NULL;
+    game->sprites.sprite_nave = NULL;
     game->sprites.sprite_gasoso_normal = NULL;
     game->sprites.sprite_gasoso_bre = NULL;
     game->sprites.sprite_golem_termossensivel_5 = NULL;
@@ -1106,6 +1583,9 @@ bool game_init(Game *game) {
     game->sprites.sprite_metal_baixa_fusao_bre = NULL;
     game->sprites.sprite_reativo_agua = NULL;
     game->sprites.sprite_reativo_agua_bre = NULL;
+    game->sprites.sprite_refratario_blindado = NULL;
+    game->sprites.sprite_refratario_blindado_bre = NULL;
+    game->sprites.sprite_maquina = NULL;
     game->sprites.sprite_metal = NULL;
 
     /* Backgrounds pesados: lazy-load sob demanda (sala atual / destino em fade / cutscene). */
@@ -1213,6 +1693,9 @@ bool game_init(Game *game) {
         { 0, 254, LARGURA_MAPA, 16, 16, false },
         { 0, 180, LARGURA_MAPA, 16, 18, false },
         { 0, 254, LARGURA_MAPA, 16, 19, false },
+        { SALA19_PLAT_FIXA_X, SALA19_PLAT_FIXA_Y, SALA19_PLAT_FIXA_W, SALA19_PLAT_FIXA_H, SALA19_SALA_ID, true },
+        { SALA19_PLAT_EXTRA1_X, SALA19_PLAT_EXTRA1_Y, SALA19_PLAT_EXTRA1_W, SALA19_PLAT_EXTRA1_H, SALA19_SALA_ID, true },
+        { SALA19_PLAT_EXTRA2_X, SALA19_PLAT_EXTRA2_Y, SALA19_PLAT_EXTRA2_W, SALA19_PLAT_EXTRA2_H, SALA19_SALA_ID, true },
         { 0, 254, LARGURA_MAPA, 16, 20, false },
         { 0, 254, LARGURA_MAPA, 16, 21, false },
         { 0, 254, LARGURA_MAPA, 16, 22, false },
@@ -1346,7 +1829,11 @@ bool game_init(Game *game) {
         { 68, 0, 24, ALTURA_MAPA, 27, 0 },
         { 68, 0, 24, ALTURA_MAPA, 28, 0 },
         { 68, 0, 24, ALTURA_MAPA, 29, 0 },
-        { 68, 0, 24, ALTURA_MAPA, 30, 0 }
+        { 68, 0, 24, ALTURA_MAPA, 30, 0 },
+        { SALA19_ESCADA1_X, SALA19_ESCADA1_Y, SALA19_ESCADA1_W, SALA19_ESCADA1_H, SALA19_SALA_ID, SALA19_ESCADA1_DIR },
+        { SALA19_ESCADA1_DUP_X, SALA19_ESCADA1_DUP_Y, SALA19_ESCADA1_DUP_W, SALA19_ESCADA1_DUP_H, SALA19_SALA_ID, SALA19_ESCADA1_DUP_DIR },
+        { SALA19_ESCADA2_X, SALA19_ESCADA2_Y, SALA19_ESCADA2_W, SALA19_ESCADA2_H, SALA19_SALA_ID, SALA19_ESCADA2_DIR },
+        { SALA19_ESCADA3_X, SALA19_ESCADA3_Y, SALA19_ESCADA3_W, SALA19_ESCADA3_H, SALA19_SALA_ID, SALA19_ESCADA3_DIR }
     };
     for (int i = 0; i < TOTAL_ESCADAS; i++) game->mundo_escadas[i] = temp_escada[i];
 
@@ -1426,6 +1913,17 @@ bool game_init(Game *game) {
     game->sprites.sprite_metal_baixa_fusao_bre = carregar_sprite_seguro("assets/sprites/Metal_Baixa_Fusao_bre.png");
     game->sprites.sprite_reativo_agua = carregar_sprite_seguro("assets/sprites/Reativo_Agua.png");
     game->sprites.sprite_reativo_agua_bre = carregar_sprite_seguro("assets/sprites/Reativo_Agua_bre.png");
+    game->sprites.sprite_refratario_blindado = carregar_sprite_seguro("assets/sprites/Refratario_Blindado.png");
+    if (!game->sprites.sprite_refratario_blindado) {
+        game->sprites.sprite_refratario_blindado = game->sprites.sprite_golem_termossensivel_5;
+    }
+    game->sprites.sprite_refratario_blindado_bre = carregar_sprite_seguro("assets/sprites/Refratario_Blindado_bre.png");
+    if (!game->sprites.sprite_refratario_blindado_bre) {
+        game->sprites.sprite_refratario_blindado_bre = game->sprites.sprite_golem_termossensivel_5_bre;
+    }
+    game->sprites.sprite_maquina = carregar_sprite_seguro("assets/sprites/maquina.png");
+    game->sprites.sprite_nave = al_load_bitmap(NAVE_SPRITE_CAMINHO);
+    game->sprites.bg_menu = carregar_sprite_seguro("assets/sprites/background/menu.jpg");
     game->sprites.sprite_boss = carregar_sprite_seguro(BOSS_ZERO_SPRITE_CAMINHO);
     if (!game->sprites.sprite_boss) {
         game->sprites.sprite_boss = carregar_sprite_seguro(BOSS_ZERO_SPRITE_BRE_CAMINHO);
@@ -1537,6 +2035,10 @@ bool game_init(Game *game) {
     memset(&game->inimigo_estufa, 0, sizeof(Inimigo));
     sortear_e_configurar_inimigo_estufa(&game->inimigo_estufa);
 
+    memset(&game->inimigo_refratario_central, 0, sizeof(Inimigo));
+    sortear_e_configurar_inimigo_refratario_central(&game->inimigo_refratario_central);
+    resetar_gangorra_maquina_refri(game);
+
     for (int i = 0; i < 5; i++) {
         char path[96];
         snprintf(path, sizeof(path), "assets/sprites/golem_termossensivel_%d.png", i + 1);
@@ -1569,6 +2071,8 @@ bool game_init(Game *game) {
         game->inimigo_banheiro.sprites_bre[i] = game->anomalia.sprites_bre[i];
         game->inimigo_estufa.sprites_normal[i] = game->anomalia.sprites_normal[i];
         game->inimigo_estufa.sprites_bre[i] = game->anomalia.sprites_bre[i];
+        game->inimigo_refratario_central.sprites_normal[i] = game->anomalia.sprites_normal[i];
+        game->inimigo_refratario_central.sprites_bre[i] = game->anomalia.sprites_bre[i];
         game->capsula_deposito.sprites_normal[i] = game->anomalia.sprites_normal[i];
         game->capsula_deposito.sprites_bre[i] = game->anomalia.sprites_bre[i];
     }
@@ -1590,6 +2094,8 @@ bool game_init(Game *game) {
     game->inimigo_banheiro.sprite_olho_m = game->anomalia.sprite_olho_m;
     game->inimigo_estufa.sprite_olho = game->anomalia.sprite_olho;
     game->inimigo_estufa.sprite_olho_m = game->anomalia.sprite_olho_m;
+    game->inimigo_refratario_central.sprite_olho = game->anomalia.sprite_olho;
+    game->inimigo_refratario_central.sprite_olho_m = game->anomalia.sprite_olho_m;
     game->capsula_deposito.sprite_olho = game->anomalia.sprite_olho;
     game->capsula_deposito.sprite_olho_m = game->anomalia.sprite_olho_m;
 
@@ -1617,6 +2123,17 @@ bool game_init(Game *game) {
     game->opcao_config = 0;
     game->opcao_game_over = 0;
     game->alpha_game_over = 0.0f;
+    game->nave = (NaveSala18){ NAVE_X, NAVE_Y, false, false, 0.0f };
+    game->jogador_na_nave = false;
+    game->etapa_fuga = FUGA_ETAPA_SAIDA_SALA;
+    game->fuga_timer = 0.0f;
+    game->fuga_anim_tempo = 0.0f;
+    game->nave_fuga_x = NAVE_X;
+    game->nave_fuga_y = NAVE_Y;
+    game->tempo_run_segundos = 0.0f;
+    game->run_timer_ativo = true;
+    game->opcao_vitoria = 0;
+    game->alpha_vitoria = 0.0f;
     game->slot_sendo_remapeado = -1;
     strcpy(game->nome_jogador, "");
     carregar_controles_padrao(&game->controles);
@@ -1678,6 +2195,7 @@ void game_run(Game *game) {
             } else {
                 printf("[SCAN-DBG] DISPLAY_CLOSE: sem salvar_jogo completo; persistindo apenas historico\n");
             }
+            salvar_estado_sala19(game);
             /* Nunca perde o historico do scanner ao fechar o jogo, mesmo fechando
                a partir de menus, game over ou durante a cutscene. */
             salvar_progresso_tabela(game->descoberto_global, game->descobridor_global, game->novo_na_tabela);
@@ -1817,13 +2335,13 @@ void game_run(Game *game) {
                                     sortear_e_configurar_inimigo_banheiro(&game->inimigo_banheiro);
                                     game->inimigo_banheiro.bateria_acoplada = -1;
                                 }
-                            if (!game->inimigo_banheiro.ativo || game->inimigo_banheiro.numero_atomico <= 0) {
-                                sortear_e_configurar_inimigo_banheiro(&game->inimigo_banheiro);
-                                game->inimigo_banheiro.bateria_acoplada = -1;
-                            }
                             if (!game->inimigo_estufa.ativo || game->inimigo_estufa.numero_atomico <= 0) {
                                 sortear_e_configurar_inimigo_estufa(&game->inimigo_estufa);
                             }
+                            if (!game->inimigo_refratario_central.ativo || game->inimigo_refratario_central.numero_atomico <= 0) {
+                                sortear_e_configurar_inimigo_refratario_central(&game->inimigo_refratario_central);
+                            }
+                            resetar_gangorra_maquina_refri(game);
                             printf("[SCAN-DBG] CONTINUAR (teclado) antes: global=%d run=%d novo=%d\n",
                                    scan_dbg_conta(game->descoberto_global), scan_dbg_conta(game->descoberto_run),
                                    scan_dbg_conta(game->novo_na_tabela));
@@ -1836,6 +2354,7 @@ void game_run(Game *game) {
                                               &game->puzzle_eletrica_resolvido, game->descoberto_global, game->descobridor_global, game->novo_na_tabela, game->descoberto_run)) {
                                 normalizar_consumiveis_carregados(game);
                                 garantir_background_sala(game, game->sala_atual);
+                                restaurar_estado_sala19(game);
                                 printf("[SCAN-DBG] CONTINUAR (teclado) depois: global=%d run=%d novo=%d\n",
                                        scan_dbg_conta(game->descoberto_global), scan_dbg_conta(game->descoberto_run),
                                        scan_dbg_conta(game->novo_na_tabela));
@@ -1850,6 +2369,8 @@ void game_run(Game *game) {
                                 game->timer_bloqueio_contexto = 0.0f;
                                 game->progresso_zoom_contexto = 0.0f;
                                 game->texto_fala_faxineiro[0] = '\0';
+                                game->intro_fala_etapa = 0;
+                                game->intro_fala_timer = 0.0f;
                                 game->sala1_tutorial_feito = game->faxineiro.tutorial_sala1_feito;
                                 game->tutorial_ima_feito = game->faxineiro.tutorial_ima_feito;
                                 game->colisoes_preso_escadaria5 = 0;
@@ -1857,6 +2378,8 @@ void game_run(Game *game) {
                                 /* Normaliza o save para a versao atual (v6) apos continuar,
                                    garantindo que o historico do scanner tenha o bloco final
                                    e que scans futuros persistam imediatamente. */
+                                game->tempo_run_segundos = carregar_tempo_run();
+                                game->run_timer_ativo = true;
                                 salvar_estado_atual(game);
                             }
                         }
@@ -1918,7 +2441,11 @@ void game_run(Game *game) {
                 }
             }
             else if (game->estado_jogo == ESTADO_RECORDES) {
-                if (evento.keyboard.keycode == ALLEGRO_KEY_ESCAPE || evento.keyboard.keycode == ALLEGRO_KEY_ENTER) {
+                if (evento.keyboard.keycode == ALLEGRO_KEY_B && combo_f3_b_pressionado()) {
+                    game->mostrar_hitbox = !game->mostrar_hitbox;
+                } else if (game->mostrar_hitbox && (evento.keyboard.keycode == ALLEGRO_KEY_R || evento.keyboard.keycode == ALLEGRO_KEY_DELETE)) {
+                    resetar_recordes();
+                } else if (evento.keyboard.keycode == ALLEGRO_KEY_ESCAPE || evento.keyboard.keycode == ALLEGRO_KEY_ENTER) {
                     game->estado_jogo = ESTADO_MENU_PRINCIPAL;
                 }
             }
@@ -1942,6 +2469,22 @@ void game_run(Game *game) {
                     }
                 }
             }
+            else if (game->estado_jogo == ESTADO_VITORIA) {
+                if (evento.keyboard.keycode == ALLEGRO_KEY_DOWN || evento.keyboard.keycode == ALLEGRO_KEY_S ||
+                    evento.keyboard.keycode == ALLEGRO_KEY_UP || evento.keyboard.keycode == ALLEGRO_KEY_W) {
+                    game->opcao_vitoria = 1 - game->opcao_vitoria;
+                }
+                else if (evento.keyboard.keycode == ALLEGRO_KEY_ENTER || evento.keyboard.keycode == ALLEGRO_KEY_SPACE) {
+                    if (game->opcao_vitoria == 0) {
+                        reiniciar_campanha(game);
+                    } else {
+                        remove(caminho_arquivo_save());
+                        apagar_estado_sala19();
+                        game->estado_jogo = ESTADO_MENU_PRINCIPAL;
+                        game->opcao_menu = 0;
+                    }
+                }
+            }
             else if (game->estado_jogo == ESTADO_JOGANDO) {
                 if (game->faxineiro.morreu) {
                     if (evento.keyboard.keycode == ALLEGRO_KEY_DOWN || evento.keyboard.keycode == ALLEGRO_KEY_S ||
@@ -1953,12 +2496,22 @@ void game_run(Game *game) {
                             reiniciar_campanha(game);
                         } else {
                             remove(caminho_arquivo_save());
+                            apagar_estado_sala19();
                             game->estado_jogo = ESTADO_MENU_PRINCIPAL;
                             game->opcao_menu = 0;
                         }
                     }
-                } else {
+                } else if (game->jogador_na_nave) {
                     if (evento.keyboard.keycode == ALLEGRO_KEY_ESCAPE) {
+                        sair_da_nave(game);
+                    } else if (evento.keyboard.keycode == ALLEGRO_KEY_ENTER) {
+                        tentar_decolar(game);
+                    }
+                } else {
+                    if (evento.keyboard.keycode == ALLEGRO_KEY_E && jogador_perto_da_nave(game)) {
+                        embarcar_na_nave(game);
+                    }
+                    else if (evento.keyboard.keycode == ALLEGRO_KEY_ESCAPE) {
                         if (!game->esc_bloqueado_pos_cutscene) {
                             if (game->terminal_sala9_aberto || game->mapa_estacao_aberto || game->tablet_deposito_aberto || game->terminal_central_aberto) {
                                 game->terminal_sala9_aberto = false;
@@ -1973,6 +2526,7 @@ void game_run(Game *game) {
                                             &game->capsula_deposito, &game->inimigo_lab_liquido, &game->inimigo_lab_gasoso,
                                             &game->inimigo_lab_solidos, &game->inimigo_ala_medica, &game->inimigo_banheiro,
                                             game->puzzle_eletrica_resolvido, game->descoberto_global, game->descobridor_global, game->novo_na_tabela, game->descoberto_run);
+                                salvar_estado_sala19(game);
                                 game->estado_jogo = ESTADO_PAUSADO;
                                 game->opcao_pause = 0;
                             }
@@ -2135,6 +2689,7 @@ void game_run(Game *game) {
                                     &game->capsula_deposito, &game->inimigo_lab_liquido, &game->inimigo_lab_gasoso,
                                     &game->inimigo_lab_solidos, &game->inimigo_ala_medica, &game->inimigo_banheiro,
                                     game->puzzle_eletrica_resolvido, game->descoberto_global, game->descobridor_global, game->novo_na_tabela, game->descoberto_run);
+                        salvar_estado_sala19(game);
                         game->estado_jogo = ESTADO_MENU_PRINCIPAL;
                     } else if (game->opcao_pause == 2) {
                         salvar_jogo(game->nome_jogador, game->sala_atual, &game->faxineiro,
@@ -2144,6 +2699,7 @@ void game_run(Game *game) {
                                     &game->capsula_deposito, &game->inimigo_lab_liquido, &game->inimigo_lab_gasoso,
                                     &game->inimigo_lab_solidos, &game->inimigo_ala_medica, &game->inimigo_banheiro,
                                     game->puzzle_eletrica_resolvido, game->descoberto_global, game->descobridor_global, game->novo_na_tabela, game->descoberto_run);
+                        salvar_estado_sala19(game);
                         game->rodando = false;
                     }
                 }
@@ -2276,6 +2832,25 @@ void game_run(Game *game) {
             float mapa_mouse_x = evento.mouse.x * ((float)LARGURA_MAPA / LARGURA_JANELA);
             float mapa_mouse_y = evento.mouse.y * ((float)ALTURA_MAPA / ALTURA_JANELA);
 
+            if (game->estado_jogo == ESTADO_VITORIA && evento.mouse.button == 1) {
+                for (int i = 0; i < 2; i++) {
+                    float btn_y1 = 140.0f + (i * 32.0f);
+                    float btn_y2 = btn_y1 + 22.0f;
+                    if (mapa_mouse_x >= 160.0f && mapa_mouse_x <= 320.0f &&
+                        mapa_mouse_y >= btn_y1 && mapa_mouse_y <= btn_y2) {
+                        game->opcao_vitoria = i;
+                        if (i == 0) {
+                            reiniciar_campanha(game);
+                        } else {
+                            remove(caminho_arquivo_save());
+                            apagar_estado_sala19();
+                            game->estado_jogo = ESTADO_MENU_PRINCIPAL;
+                            game->opcao_menu = 0;
+                        }
+                        break;
+                    }
+                }
+            }
             if (game->estado_jogo == ESTADO_JOGANDO && evento.mouse.button == 1) {
                 if (game->faxineiro.morreu) {
                     for (int i = 0; i < 2; i++) {
@@ -2409,13 +2984,19 @@ void game_run(Game *game) {
                                     sortear_e_configurar_inimigo_lab_solidos(&game->inimigo_lab_solidos);
                                 }
                                 if (!game->inimigo_ala_medica.ativo || game->inimigo_ala_medica.numero_atomico <= 0) {
-    sortear_e_configurar_inimigo_ala_medica(&game->inimigo_ala_medica);
-    sortear_e_configurar_inimigo_banheiro(&game->inimigo_banheiro);
-    game->inimigo_banheiro.bateria_acoplada = -1;
+                                    sortear_e_configurar_inimigo_ala_medica(&game->inimigo_ala_medica);
+                                }
+                                if (!game->inimigo_banheiro.ativo || game->inimigo_banheiro.numero_atomico <= 0) {
+                                    sortear_e_configurar_inimigo_banheiro(&game->inimigo_banheiro);
+                                    game->inimigo_banheiro.bateria_acoplada = -1;
                                 }
                                 if (!game->inimigo_estufa.ativo || game->inimigo_estufa.numero_atomico <= 0) {
                                     sortear_e_configurar_inimigo_estufa(&game->inimigo_estufa);
                                 }
+                                if (!game->inimigo_refratario_central.ativo || game->inimigo_refratario_central.numero_atomico <= 0) {
+                                    sortear_e_configurar_inimigo_refratario_central(&game->inimigo_refratario_central);
+                                }
+                                resetar_gangorra_maquina_refri(game);
                                 printf("[SCAN-DBG] CONTINUAR (mouse) antes: global=%d run=%d novo=%d\n",
                                        scan_dbg_conta(game->descoberto_global), scan_dbg_conta(game->descoberto_run),
                                        scan_dbg_conta(game->novo_na_tabela));
@@ -2428,6 +3009,7 @@ void game_run(Game *game) {
                                                   &game->puzzle_eletrica_resolvido, game->descoberto_global, game->descobridor_global, game->novo_na_tabela, game->descoberto_run)) {
                                     normalizar_consumiveis_carregados(game);
                                     garantir_background_sala(game, game->sala_atual);
+                                    restaurar_estado_sala19(game);
                                     printf("[SCAN-DBG] CONTINUAR (mouse) depois: global=%d run=%d novo=%d\n",
                                            scan_dbg_conta(game->descoberto_global), scan_dbg_conta(game->descoberto_run),
                                            scan_dbg_conta(game->novo_na_tabela));
@@ -2443,12 +3025,16 @@ void game_run(Game *game) {
                                     game->timer_bloqueio_contexto = 0.0f;
                                     game->progresso_zoom_contexto = 0.0f;
                                     game->texto_fala_faxineiro[0] = '\0';
+                                    game->intro_fala_etapa = 0;
+                                    game->intro_fala_timer = 0.0f;
                                     game->sala1_tutorial_feito = game->faxineiro.tutorial_sala1_feito;
                                     game->tutorial_ima_feito = game->faxineiro.tutorial_ima_feito;
                                      game->colisoes_preso_escadaria5 = 0;
                                      game->estado_jogo = ESTADO_JOGANDO;
                                      /* Normaliza o save para v6 apos continuar (ver bloco principal). */
-                                     salvar_estado_atual(game);
+                                     game->run_timer_ativo = false;
+    registrar_recorde(game->nome_jogador, game->tempo_run_segundos);
+    salvar_estado_atual(game);
                                  }
                              }
                         } else if (game->opcao_menu == 2) {
@@ -2508,7 +3094,13 @@ void game_run(Game *game) {
                 }
             }
             else if (game->estado_jogo == ESTADO_RECORDES && evento.mouse.button == 1) {
-                game->estado_jogo = ESTADO_MENU_PRINCIPAL;
+                if (game->mostrar_hitbox &&
+                    mapa_mouse_x >= 160.0f && mapa_mouse_x <= 320.0f &&
+                    mapa_mouse_y >= 200.0f && mapa_mouse_y <= 222.0f) {
+                    resetar_recordes();
+                } else {
+                    game->estado_jogo = ESTADO_MENU_PRINCIPAL;
+                }
             }
             else if (game->estado_jogo == ESTADO_CONFIGURACOES && evento.mouse.button == 1) {
                 for (int i = 0; i < TOTAL_SLOTS + 2; i++) {
@@ -2542,6 +3134,7 @@ void game_run(Game *game) {
                                         &game->capsula_deposito, &game->inimigo_lab_liquido, &game->inimigo_lab_gasoso,
                                         &game->inimigo_lab_solidos, &game->inimigo_ala_medica, &game->inimigo_banheiro,
                                         game->puzzle_eletrica_resolvido, game->descoberto_global, game->descobridor_global, game->novo_na_tabela, game->descoberto_run);
+                            salvar_estado_sala19(game);
                             game->estado_jogo = ESTADO_MENU_PRINCIPAL;
                         } else if (game->opcao_pause == 2) {
                             salvar_jogo(game->nome_jogador, game->sala_atual, &game->faxineiro,
@@ -2551,6 +3144,7 @@ void game_run(Game *game) {
                                         &game->capsula_deposito, &game->inimigo_lab_liquido, &game->inimigo_lab_gasoso,
                                         &game->inimigo_lab_solidos, &game->inimigo_ala_medica, &game->inimigo_banheiro,
                                         game->puzzle_eletrica_resolvido, game->descoberto_global, game->descobridor_global, game->novo_na_tabela, game->descoberto_run);
+                            salvar_estado_sala19(game);
                             game->rodando = false;
                         }
                         break;
@@ -2585,8 +3179,31 @@ void game_run(Game *game) {
             else if (game->estado_jogo == ESTADO_CUTSCENE_ABERTURA) {
                 atualizar_cutscene_abertura(game, 1.0f / (float)FPS);
             }
+            else if (game->estado_jogo == ESTADO_CUTSCENE_FUGA) {
+                atualizar_cutscene_fuga(game, 1.0f / (float)FPS);
+            }
+            else if (game->estado_jogo == ESTADO_VITORIA) {
+                if (game->alpha_vitoria < 255.0f) {
+                    game->alpha_vitoria += 255.0f / (0.8f * (float)FPS);
+                    if (game->alpha_vitoria > 255.0f) game->alpha_vitoria = 255.0f;
+                }
+            }
 
             if (game->estado_jogo == ESTADO_JOGANDO) {
+                if (game->run_timer_ativo && !game->faxineiro.morreu) {
+                    game->tempo_run_segundos += 1.0f / (float)FPS;
+                }
+                if (game->sala_atual == EVACUACAO_SALA_ID && game->estado_fade == 0) {
+                    game->nave.jogador_perto = jogador_perto_da_nave(game);
+                    if (game->nave.negado_timer > 0.0f) {
+                        game->nave.negado_timer -= 1.0f / (float)FPS;
+                        if (game->nave.negado_timer < 0.0f) game->nave.negado_timer = 0.0f;
+                    }
+                    if (game->jogador_na_nave) {
+                        game->input = (Input){0.0f, false, false, false, false, false, false, false};
+                        game->faxineiro.alpha_spawn = 0.0f;
+                    }
+                }
                 game->faxineiro.debug_invulneravel = game->mostrar_hitbox;
                 if (game->sala_atual == LIMPEZA_SALA_ID && combo_f3_b_pressionado()) {
                     configurar_porta_debug_hall2(game, true);
@@ -2603,6 +3220,25 @@ void game_run(Game *game) {
                         game->faxineiro.alpha_spawn += 1.0f / (CUTSCENE_TEMPO_FADE_IN_JOGADOR * (float)FPS);
                         if (game->faxineiro.alpha_spawn > 1.0f) {
                             game->faxineiro.alpha_spawn = 1.0f;
+                        }
+                    }
+                }
+                /* Sequência de falas de introdução (novo jogo): nunca exibe as
+                   duas ao mesmo tempo; a segunda só entra após a duração da 1ª. */
+                if (game->intro_fala_etapa > 0 && game->estado_fade == 0) {
+                    game->intro_fala_timer += 1.0f / (float)FPS;
+                    if (game->intro_fala_etapa == 1 &&
+                        game->intro_fala_timer >= FALA_INTRO_NOVO_JOGO_DURACAO_SEG) {
+                        game->intro_fala_etapa = 2;
+                        game->intro_fala_timer = 0.0f;
+                        ativar_fala_faxineiro(game, FALA_INTRO_NOVO_JOGO_2);
+                    } else if (game->intro_fala_etapa == 2 &&
+                               game->intro_fala_timer >= FALA_INTRO_NOVO_JOGO_DURACAO_SEG) {
+                        game->intro_fala_etapa = 0;
+                        game->intro_fala_timer = 0.0f;
+                        if (game->modo_contexto == CONTEXTO_FALA_FAXINEIRO) {
+                            game->modo_contexto = CONTEXTO_NENHUM;
+                            game->timer_bloqueio_contexto = 0.0f;
                         }
                     }
                 }
@@ -2724,6 +3360,7 @@ void game_run(Game *game) {
                                         &game->capsula_deposito, &game->inimigo_lab_liquido, &game->inimigo_lab_gasoso,
                                         &game->inimigo_lab_solidos, &game->inimigo_ala_medica, &game->inimigo_banheiro,
                                         game->puzzle_eletrica_resolvido, game->descoberto_global, game->descobridor_global, game->novo_na_tabela, game->descoberto_run);
+                            salvar_estado_sala19(game);
                         }
                     }
                     if (game->timer_fade >= 60) game->estado_fade = 3;
@@ -2908,7 +3545,8 @@ void game_run(Game *game) {
                                       game->textos_flutuantes, MAX_TEXTOS_FLUTUANTES,
                                       &game->sala_atual, &game->estado_fade, &game->proxima_sala, &game->proximo_x, &game->proximo_chao_y,
                                       game->puzzle_eletrica_resolvido, &game->terminal_sala9_aberto, &game->mapa_estacao_aberto,
-                                      &game->tablet_deposito_aberto, &game->terminal_central_aberto, game->protocolo_cancelado);
+                                      &game->tablet_deposito_aberto, &game->terminal_central_aberto, game->protocolo_cancelado,
+                                      (game->sala_atual == SALA19_SALA_ID && !game->alavanca_ativada_inimigo));
 
                     if (game->estado_fade == 0 && !game->faxineiro.morreu) {
                         if (game->faxineiro.possui_ima &&
@@ -3009,6 +3647,124 @@ void game_run(Game *game) {
                                        game->textos_flutuantes, MAX_TEXTOS_FLUTUANTES,
                                        &game->puzzle_eletrica_resolvido, &game->protocolo_cancelado,
                                        game->baterias, TOTAL_BATERIAS_MAPA);
+
+                    /* Sala 19: alavanca + maquina de refrigerante (mecanica Refratario_Blindado) */
+                    if (game->sala_atual == SALA19_SALA_ID && inimigo_sala == &game->inimigo_refratario_central && !game->faxineiro.morreu) {
+                        float dt = 1.0f / (float)FPS;
+                        float ponta_x, ponta_y;
+                        obter_ponta_trigger_alavanca_sala19(game->alavanca_angulo, &ponta_x, &ponta_y);
+
+                        /* ativacao APENAS quando Refratario_Blindado cai (vy>0) sobre a ponta alta/gatilho */
+                        bool inimigo_caindo_ponta = (inimigo_sala->ativo && !inimigo_sala->morto && inimigo_sala->vel_y > 0.0f) &&
+                            (fabsf(inimigo_sala->x - ponta_x) <= SALA19_ALAVANCA_PONTA_TOL_X) &&
+                            ((inimigo_sala->y + inimigo_sala->h * 0.5f) >= (ponta_y - SALA19_ALAVANCA_PONTA_TOL_Y)) &&
+                            ((inimigo_sala->y + inimigo_sala->h * 0.5f) <= (ponta_y + 12.0f));
+
+                        if (!game->alavanca_ativada_inimigo && inimigo_caindo_ponta) {
+                            game->alavanca_ativada_inimigo = true;
+                            game->alavanca_angulo_alvo = SALA19_ALAVANCA_ANGULO_INIMIGO_RAD;
+                            game->alavanca_anim_t = 0.0f;
+                            game->alavanca_anim_dur = SALA19_ALAVANCA_ANIM_DURACAO_SEG;
+                            salvar_estado_sala19(game);
+                        }
+
+                        /* animação suave da alavanca (0.5s) */
+                        if (game->alavanca_anim_t < game->alavanca_anim_dur) {
+                            float ang_inicio = game->alavanca_angulo;
+                            /* interpolar a partir do estado atual em direção ao alvo com easing suave */
+                            float restante = game->alavanca_angulo_alvo - game->alavanca_angulo;
+                            float passo = dt / fmaxf(0.001f, (game->alavanca_anim_dur - game->alavanca_anim_t));
+                            if (passo > 1.0f) passo = 1.0f;
+                            float ease = passo * passo * (3.0f - 2.0f * passo);
+                            game->alavanca_angulo += restante * ease;
+                            game->alavanca_anim_t += dt;
+                            if (game->alavanca_anim_t >= game->alavanca_anim_dur) {
+                                game->alavanca_angulo = game->alavanca_angulo_alvo;
+                            }
+                            (void)ang_inicio;
+                            /* enquanto não lançou, máquina acompanha a ponta da alavanca */
+                            if (!game->maquina_refri_lancada) {
+                                obter_pos_repouso_maquina_sala19(game->alavanca_angulo, &game->maquina_refri_x, &game->maquina_refri_y);
+                            }
+                        }
+
+                        /* catapulta quando rotação do inimigo completa e ainda não lançou */
+                        if (game->alavanca_ativada_inimigo && !game->maquina_refri_lancada &&
+                            game->alavanca_anim_t >= game->alavanca_anim_dur) {
+                            game->maquina_refri_lancada = true;
+                            game->maquina_refri_resolvida = false;
+                            game->maquina_refri_angulo = 0.0f;
+                            float alvo_x = game->faxineiro.x;
+                            float alvo_y = game->faxineiro.y;
+                            float distx = alvo_x - game->maquina_refri_x;
+                            float disty = alvo_y - (game->maquina_refri_y + MAQUINA_REFRI_H);
+                            float t_voo = MAQUINA_REFRI_TEMPO_VOO_SEG;
+                            if (t_voo < 0.15f) t_voo = 0.15f;
+                            float frames = t_voo * (float)FPS;
+                            game->maquina_refri_vx = distx / frames;
+                            game->maquina_refri_vy = (disty - 0.5f * MAQUINA_REFRI_GRAVIDADE * frames * frames) / frames;
+                        }
+
+                        /* física da máquina em parábola */
+                        if (game->maquina_refri_lancada && game->maquina_refri_ativa && !game->maquina_refri_resolvida) {
+                            game->maquina_refri_vy += MAQUINA_REFRI_GRAVIDADE;
+                            game->maquina_refri_x += game->maquina_refri_vx;
+                            game->maquina_refri_y += game->maquina_refri_vy;
+                            /* rotação progressiva até 90° durante o voo */
+                            game->maquina_refri_angulo += MAQUINA_REFRI_ROTACAO_VEL_RAD * dt;
+                            if (game->maquina_refri_angulo > MAQUINA_REFRI_ANGULO_VOO_RAD) {
+                                game->maquina_refri_angulo = MAQUINA_REFRI_ANGULO_VOO_RAD;
+                            }
+                            float mcx = game->maquina_refri_x + MAQUINA_REFRI_W * 0.5f;
+                            float mcy = game->maquina_refri_y + MAQUINA_REFRI_H * 0.5f;
+                            float pcx = game->faxineiro.x;
+                            float pcy = (game->faxineiro.y + (game->faxineiro.h * 0.5f)) - (game->faxineiro.body_h * 0.5f);
+                            if ((fabsf(pcx - mcx) <= (game->faxineiro.body_w * 0.5f + MAQUINA_REFRI_W * 0.5f + MAQUINA_REFRI_HITBOX_INFLAR_X)) &&
+                                (fabsf(pcy - mcy) <= (game->faxineiro.body_h * 0.5f + MAQUINA_REFRI_H * 0.5f + MAQUINA_REFRI_HITBOX_INFLAR_Y))) {
+                                game->faxineiro.barra_vida = 0.0f;
+                                game->faxineiro.morreu = true;
+                                game->maquina_refri_resolvida = true;
+                            }
+                            /* pouso no chão: não atravessa, fica tombada 90°; letal só em voo ativo */
+                            float chao_y = MAQUINA_REFRI_CHAO_Y;
+                            float ang_pouso = MAQUINA_REFRI_ANGULO_POUSO_RAD;
+                            float c = fabsf(cosf(ang_pouso));
+                            float s = fabsf(sinf(ang_pouso));
+                            float half_h_rot = (MAQUINA_REFRI_W * s + MAQUINA_REFRI_H * c) * 0.5f;
+                            float cx_m = game->maquina_refri_x + MAQUINA_REFRI_W * 0.5f;
+                            float cy_m = game->maquina_refri_y + MAQUINA_REFRI_H * 0.5f;
+                            if (cy_m + half_h_rot >= chao_y) {
+                                cy_m = chao_y - half_h_rot + MAQUINA_REFRI_POUSO_OFFSET_Y;
+                                game->maquina_refri_x = cx_m - MAQUINA_REFRI_W * 0.5f;
+                                game->maquina_refri_y = cy_m - MAQUINA_REFRI_H * 0.5f;
+                                game->maquina_refri_vx = 0.0f;
+                                game->maquina_refri_vy = 0.0f;
+                                game->maquina_refri_angulo = ang_pouso;
+                                game->maquina_refri_resolvida = true; /* encerra voo; não mais letal */
+                                salvar_estado_sala19(game);
+                            }
+                            if (game->maquina_refri_x < -MAQUINA_REFRI_OFFSCREEN_MARGEM ||
+                                game->maquina_refri_x > (LARGURA_MAPA + MAQUINA_REFRI_OFFSCREEN_MARGEM)) {
+                                game->maquina_refri_resolvida = true;
+                                salvar_estado_sala19(game);
+                            }
+                        }
+
+                        /* morte se refratario cair na cabeca do jogador */
+                        if (inimigo_sala->ativo && !inimigo_sala->morto) {
+                            float distx_h = fabsf(inimigo_sala->x - game->faxineiro.x);
+                            float inimigo_top = inimigo_sala->y - (inimigo_sala->h * 0.5f);
+                            float player_top = (game->faxineiro.y + (game->faxineiro.h * 0.5f)) - game->faxineiro.body_h;
+                            if (distx_h <= (inimigo_sala->w * 0.5f + game->faxineiro.body_w * 0.5f) &&
+                                inimigo_sala->vel_y > 0.0f &&
+                                inimigo_sala->y > game->faxineiro.y &&
+                                inimigo_top <= (player_top + 8.0f)) {
+                                game->faxineiro.barra_vida = 0.0f;
+                                game->faxineiro.morreu = true;
+                            }
+                        }
+                    }
+
                     atualizar_particulas(game->particulas, MAX_PARTICULAS);
 
                     if (game->modo_contexto == CONTEXTO_NENHUM &&
@@ -3069,9 +3825,23 @@ void game_run(Game *game) {
 
             if (game->estado_jogo == ESTADO_MENU_PRINCIPAL || game->estado_jogo == ESTADO_CONFIRMAR_NOVO_JOGO || game->estado_jogo == ESTADO_DIGITAR_NOME || game->estado_jogo == ESTADO_RECORDES || game->estado_jogo == ESTADO_CONFIGURACOES) {
                 al_use_transform(&camera_ui);
-                desenhar_ui(game->estado_jogo, game->opcao_menu, game->opcao_confirma, game->opcao_pause,
-                            game->opcao_config, game->slot_sendo_remapeado, &game->controles,
-                            game->nome_jogador, game->fonte);
+                if (game->estado_jogo == ESTADO_MENU_PRINCIPAL && game->sprites.bg_menu) {
+                    float bw = (float)al_get_bitmap_width(game->sprites.bg_menu);
+                    float bh = (float)al_get_bitmap_height(game->sprites.bg_menu);
+                    if (bw > 0.0f && bh > 0.0f) {
+                        al_draw_scaled_bitmap(game->sprites.bg_menu, 0.0f, 0.0f, bw, bh,
+                                              0.0f, 0.0f, LARGURA_MAPA, ALTURA_MAPA, 0);
+                    }
+                }
+                if (game->estado_jogo == ESTADO_RECORDES) {
+                    RecordeRun recordes[MAX_RECORDES];
+                    int total_recordes = carregar_recordes(recordes, MAX_RECORDES);
+                    desenhar_recordes_lista(recordes, total_recordes, game->mostrar_hitbox, game->fonte);
+                } else {
+                    desenhar_ui(game->estado_jogo, game->opcao_menu, game->opcao_confirma, game->opcao_pause,
+                                game->opcao_config, game->slot_sendo_remapeado, &game->controles,
+                                game->nome_jogador, game->fonte);
+                }
             }
             else if (game->estado_jogo == MENU_TABELA_PERIODICA) {
                 al_use_transform(&camera_ui);
@@ -3084,6 +3854,18 @@ void game_run(Game *game) {
                 al_use_transform(&camera_ui);
                 desenhar_cutscene_abertura(game->etapa_cutscene, game->cutscene_timer_etapa, game->cutscene_timer_skip,
                                            game->sprites.bg_estacao, game->sprites.bg_estacao2, game->fonte);
+            }
+            else if (game->estado_jogo == ESTADO_CUTSCENE_FUGA) {
+                al_use_transform(&camera_ui);
+                desenhar_cutscene_fuga(game->etapa_fuga, game->fuga_timer, game->fuga_anim_tempo,
+                                       game->nave_fuga_x, game->nave_fuga_y,
+                                       game->sprites.backgrounds[EVACUACAO_SALA_ID],
+                                       game->sprites.bg_estacao, game->sprites.bg_estacao2,
+                                       game->sprites.sprite_nave, game->fonte);
+            }
+            else if (game->estado_jogo == ESTADO_VITORIA) {
+                al_use_transform(&camera_ui);
+                desenhar_tela_vitoria(game->opcao_vitoria, game->alpha_vitoria, game->fonte);
             }
             else if (game->estado_jogo == ESTADO_JOGANDO || game->estado_jogo == ESTADO_PAUSADO) {
                 Inimigo *inimigo_sala = obter_inimigo_da_sala(game, game->sala_atual);
@@ -3107,8 +3889,20 @@ void game_run(Game *game) {
                                game->terminal_central_input,
                                game->terminal_central_historico, game->terminal_central_historico_tipo,
                                game->terminal_central_historico_total, game->terminal_central_scroll,
+                               game->maquina_refri_ativa, game->maquina_refri_lancada, game->maquina_refri_resolvida,
+                               game->alavanca_angulo, game->maquina_refri_x, game->maquina_refri_y, game->maquina_refri_angulo,
                                game->modo_contexto, game->alvo_zoom_contexto, game->progresso_zoom_contexto, game->texto_fala_faxineiro,
-                               game->mostrar_hitbox, game->fonte, largura_camera, altura_camera);
+                               game->mostrar_hitbox, game->jogador_na_nave, game->fonte, largura_camera, altura_camera);
+
+                if (game->sala_atual == EVACUACAO_SALA_ID && game->estado_fade != 1) {
+                    desenhar_nave_sala18(&game->sprites, game->nave.x, game->nave.y,
+                                         game->nave.jogador_dentro, game->nave.jogador_perto,
+                                         game->nave.negado_timer, game->fonte);
+                    if (game->estado_fade == 2 && game->alpha_fade > 0) {
+                        al_draw_filled_rectangle(0.0f, 0.0f, LARGURA_MAPA, ALTURA_MAPA,
+                                                 al_map_rgba(0, 0, 0, game->alpha_fade));
+                    }
+                }
 
                 if (game->estado_jogo == ESTADO_PAUSADO) {
                     al_use_transform(&camera_ui);
@@ -3154,7 +3948,9 @@ void game_cleanup(Game *game) {
     if (game->sprites.bg_hub) al_destroy_bitmap(game->sprites.bg_hub);
     if (game->sprites.bg_estacao) al_destroy_bitmap(game->sprites.bg_estacao);
     if (game->sprites.bg_estacao2) al_destroy_bitmap(game->sprites.bg_estacao2);
+    if (game->sprites.bg_menu) al_destroy_bitmap(game->sprites.bg_menu);
     if (game->sprites.bg_escadaria) al_destroy_bitmap(game->sprites.bg_escadaria);
+    if (game->sprites.sprite_nave) al_destroy_bitmap(game->sprites.sprite_nave);
     if (game->arma_mop.sprite) al_destroy_bitmap(game->arma_mop.sprite);
     if (game->sprites.sprite_bateria) al_destroy_bitmap(game->sprites.sprite_bateria);
     if (game->sprites.sprite_refil) al_destroy_bitmap(game->sprites.sprite_refil);
@@ -3190,6 +3986,15 @@ void game_cleanup(Game *game) {
     if (game->sprites.sprite_metal_baixa_fusao_bre) al_destroy_bitmap(game->sprites.sprite_metal_baixa_fusao_bre);
     if (game->sprites.sprite_reativo_agua) al_destroy_bitmap(game->sprites.sprite_reativo_agua);
     if (game->sprites.sprite_reativo_agua_bre) al_destroy_bitmap(game->sprites.sprite_reativo_agua_bre);
+    if (game->sprites.sprite_refratario_blindado &&
+        game->sprites.sprite_refratario_blindado != game->sprites.sprite_golem_termossensivel_5) {
+        al_destroy_bitmap(game->sprites.sprite_refratario_blindado);
+    }
+    if (game->sprites.sprite_refratario_blindado_bre &&
+        game->sprites.sprite_refratario_blindado_bre != game->sprites.sprite_golem_termossensivel_5_bre) {
+        al_destroy_bitmap(game->sprites.sprite_refratario_blindado_bre);
+    }
+    if (game->sprites.sprite_maquina) al_destroy_bitmap(game->sprites.sprite_maquina);
     if (game->sprites.sprite_boss) al_destroy_bitmap(game->sprites.sprite_boss);
     if (game->sprites.sprite_boss_bre) al_destroy_bitmap(game->sprites.sprite_boss_bre);
     if (game->sprites.sprite_metal) al_destroy_bitmap(game->sprites.sprite_metal);

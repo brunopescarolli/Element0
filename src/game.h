@@ -4,9 +4,9 @@
 #include "defs.h"
 #include "render.h"
 
-#define TOTAL_PLATAFORMAS 34
+#define TOTAL_PLATAFORMAS 37
 #define TOTAL_PORTAS 50
-#define TOTAL_ESCADAS 11
+#define TOTAL_ESCADAS 15
 #define TOTAL_ELEVADORES 5
 #define MAX_TEXTOS_FLUTUANTES 8
 
@@ -62,6 +62,21 @@ typedef struct {
     Inimigo inimigo_ala_medica;
     Inimigo inimigo_banheiro;
     Inimigo inimigo_estufa;
+    Inimigo inimigo_refratario_central;
+    bool alavanca_ativada_jogador;
+    bool alavanca_ativada_inimigo;
+    bool maquina_refri_ativa;
+    bool maquina_refri_lancada;
+    bool maquina_refri_resolvida;
+    float alavanca_angulo;
+    float alavanca_angulo_alvo;
+    float alavanca_anim_t;
+    float alavanca_anim_dur;
+    float maquina_refri_x;
+    float maquina_refri_y;
+    float maquina_refri_vx;
+    float maquina_refri_vy;
+    float maquina_refri_angulo;
     bool puzzle_eletrica_resolvido;
     bool terminal_sala9_aberto;
     bool mapa_estacao_aberto;
@@ -103,11 +118,25 @@ typedef struct {
     float cutscene_timer_skip;
     bool esc_bloqueado_pos_cutscene;
 
+    NaveSala18 nave;
+    bool jogador_na_nave;
+    int etapa_fuga;
+    float fuga_timer;
+    float fuga_anim_tempo;
+    float nave_fuga_x;
+    float nave_fuga_y;
+    int opcao_vitoria;
+    float alpha_vitoria;
+    float tempo_run_segundos;
+    bool run_timer_ativo;
+
     int modo_contexto;
     int alvo_zoom_contexto;
     float timer_bloqueio_contexto;
     float progresso_zoom_contexto;
     char texto_fala_faxineiro[96];
+    int intro_fala_etapa;
+    float intro_fala_timer;
     bool sala1_tutorial_feito;
     bool tutorial_ima_feito;
     int colisoes_preso_escadaria5;

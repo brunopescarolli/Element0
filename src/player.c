@@ -14,7 +14,8 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
                        TextoFlutuante *textos, int max_textos,
                        int *sala_atual, int *estado_fade, int *proxima_sala, float *proximo_x, float *proximo_chao_y,
                        bool puzzle_eletrica_resolvido, bool *terminal_sala9_aberto, bool *mapa_estacao_aberto,
-                       bool *tablet_deposito_aberto, bool *terminal_central_aberto, bool protocolo_cancelado) {
+                       bool *tablet_deposito_aberto, bool *terminal_central_aberto, bool protocolo_cancelado,
+                       bool porta_sala19_bloqueada) {
 
     (void)protocolo_cancelado;
     if (*estado_fade != 0) return;
@@ -211,9 +212,17 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
         float pe_jogador = faxineiro->y + faxineiro->h / 2.0;
         bool mesmo_nivel = (fabs(pe_jogador - chao_porta) <= 5.0);
 
+        bool porta_19_21_travada = (*sala_atual == SALA19_SALA_ID &&
+                                    portas[i].destino_sala == CENTRAL_SALA_ID &&
+                                    porta_sala19_bloqueada);
+
         if (prox_x && mesmo_nivel) {
             portas[i].jogador_perto = true;
-            if (portas[i].timer_animacao < 30) portas[i].timer_animacao++;
+            if (porta_19_21_travada) {
+                portas[i].timer_animacao = 0; /* porta permanece fechada enquanto bloqueada */
+            } else if (portas[i].timer_animacao < 30) {
+                portas[i].timer_animacao++;
+            }
         } else {
             portas[i].jogador_perto = false;
             if (portas[i].timer_animacao > 0) portas[i].timer_animacao--;
@@ -235,6 +244,15 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
                     instanciar_texto_flutuante(textos, max_textos, faxineiro->x,
                                                (faxineiro->y + (faxineiro->h * 0.5f)) - faxineiro->body_h - 10.0f,
                                                FALA_BOSS_ZERO_SAIDA_BLOQUEADA, al_map_rgb(255, 90, 70));
+                    input->acao_entrar = false;
+                    break;
+                }
+
+                if (*sala_atual == SALA19_SALA_ID && p.destino_sala == CENTRAL_SALA_ID &&
+                    porta_sala19_bloqueada) {
+                    instanciar_texto_flutuante(textos, max_textos, faxineiro->x,
+                                               (faxineiro->y + (faxineiro->h * 0.5f)) - faxineiro->body_h - 10.0f,
+                                               FALA_PORTA_SALA19_BLOQUEADA, al_map_rgb(255, 90, 70));
                     input->acao_entrar = false;
                     break;
                 }
@@ -407,13 +425,14 @@ void atualizar_jogador(Jogador *faxineiro, Input *input, Item *arma_mop, Item *a
     }
 
     if (!faxineiro->escalando) {
-        // Colisão horizontal com escadas/rampas
+        // Colisão horizontal com escadas/rampas (sala 19: sem bloqueio por trás)
         for (int e = 0; e < total_escadas; e++) {
             if (escadas[e].sala != *sala_atual || escadas[e].direcao == 0) continue;
             Escada esc = escadas[e];
             float pe_jogador = faxineiro->y + faxineiro->h / 2.0;
 
             if (pe_jogador > esc.y + 4.0 && pe_jogador - faxineiro->h < esc.y + esc.h) {
+                if (*sala_atual == SALA19_SALA_ID) continue;
                 if (esc.direcao == 1) {
                     if (vel_x_aplicada < 0 && faxineiro->x - faxineiro->w / 2.0 >= esc.x + esc.w - 5.0 && futuro_x - faxineiro->w / 2.0 < esc.x + esc.w) {
                         futuro_x = esc.x + esc.w + faxineiro->w / 2.0;

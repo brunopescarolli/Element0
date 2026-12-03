@@ -55,11 +55,16 @@ typedef struct {
     ALLEGRO_BITMAP *sprite_metal_baixa_fusao_bre;
     ALLEGRO_BITMAP *sprite_reativo_agua;
     ALLEGRO_BITMAP *sprite_reativo_agua_bre;
+    ALLEGRO_BITMAP *sprite_refratario_blindado;
+    ALLEGRO_BITMAP *sprite_refratario_blindado_bre;
+    ALLEGRO_BITMAP *sprite_maquina;
     ALLEGRO_BITMAP *sprite_boss;
     ALLEGRO_BITMAP *sprite_boss_bre;
     ALLEGRO_BITMAP *sprite_metal;
     ALLEGRO_BITMAP *bg_estacao;
     ALLEGRO_BITMAP *bg_estacao2;
+    ALLEGRO_BITMAP *bg_menu;
+    ALLEGRO_BITMAP *sprite_nave;
 } GameSprites;
 
 void render_definir_sprite_capsula_nuclear(ALLEGRO_BITMAP *sprite);
@@ -106,8 +111,10 @@ void desenhar_mundo(int sala_atual, Jogador *faxineiro, Inimigo *anomalia,
                     const char *terminal_central_input,
                     const char terminal_central_historico[][128], const unsigned char *terminal_central_historico_tipo,
                     int terminal_central_historico_total, int terminal_central_scroll,
+                    bool maquina_refri_ativa, bool maquina_refri_lancada, bool maquina_refri_resolvida,
+                    float alavanca_angulo, float maquina_refri_x, float maquina_refri_y, float maquina_refri_angulo,
                     int modo_contexto, int alvo_zoom_contexto, float progresso_zoom_contexto, const char *texto_fala_faxineiro,
-                    bool mostrar_hitbox, ALLEGRO_FONT *fonte, float largura_camera, float altura_camera);
+                    bool mostrar_hitbox, bool ocultar_jogador, ALLEGRO_FONT *fonte, float largura_camera, float altura_camera);
 
 void desenhar_ui(int estado_jogo, int opcao_menu, int opcao_confirma, int opcao_pause,
                  int opcao_config, int slot_sendo_remapeado, Controles *controles,
@@ -116,6 +123,17 @@ void desenhar_ui(int estado_jogo, int opcao_menu, int opcao_confirma, int opcao_
 void desenhar_cutscene_abertura(int etapa_cutscene, float timer_etapa, float timer_skip,
                                 ALLEGRO_BITMAP *bg_estacao, ALLEGRO_BITMAP *bg_estacao2,
                                 ALLEGRO_FONT *fonte);
+
+void desenhar_nave_sala18(const GameSprites *sprites, float x, float y,
+                          bool jogador_dentro, bool jogador_perto,
+                          float negado_timer, ALLEGRO_FONT *fonte);
+void desenhar_cutscene_fuga(int etapa_fuga, float timer_etapa, float anim_tempo,
+                            float nave_x, float nave_y,
+                            ALLEGRO_BITMAP *bg_sala18,
+                            ALLEGRO_BITMAP *bg_estacao, ALLEGRO_BITMAP *bg_estacao2,
+                            ALLEGRO_BITMAP *sprite_nave, ALLEGRO_FONT *fonte);
+void desenhar_tela_vitoria(int opcao, float alpha, ALLEGRO_FONT *fonte);
+void desenhar_recordes_lista(const RecordeRun *recordes, int total, bool mostrar_reset, ALLEGRO_FONT *fonte);
 
 void obter_coordenadas_tabela(int z, int *gx, int *gy);
 int tabela_periodica_primeiro_descoberto(const bool *elemento_descoberto);

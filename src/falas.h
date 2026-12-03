@@ -10,8 +10,8 @@
 
 // 1. Falas do Balão de Diálogo Pós-Scan Químico (Sala 1 e Gerais)
 #define FALA_SCAN_CESIO                     "Jurava que era radioativo"
-#define FALA_SCAN_REACAO_EXPLOSAO           "Melhor tomar cuidado"
-#define FALA_SCAN_REACAO_RESFRIAMENTO       "Sem perigos"
+#define FALA_SCAN_REACAO_EXPLOSAO           "Aparentemente não foi só uma turbulência"
+#define FALA_SCAN_REACAO_RESFRIAMENTO       "Aparentemente não foi só uma turbulência"
 #define FALA_SCAN_REACAO_PADRAO             "Nada"
 
 // 2. Falas do Balão de Diálogo na Escadaria 4 (Sala 29 - Inimigo Magnético Entalado)
@@ -28,6 +28,12 @@
 #define FALA_FLUTUANTE_PEGAR_IMA            "* Eletro imã *"
 #define FALA_FLUTUANTE_PEGAR_REFIL_AGUA     "* Refil de agua *"
 #define FALA_FLUTUANTE_PEGAR_BATERIA        "* Bateria *"
+#define FALA_PORTA_SALA19_BLOQUEADA         "* Bloqueado *"
+
+// 3a. Falas de Introdução ao iniciar um novo jogo (exibidas em sequência)
+#define FALA_INTRO_NOVO_JOGO_1              "Nada melhor que uma soneca depois do almoço"
+#define FALA_INTRO_NOVO_JOGO_2              "Isso tudo bagunçado, deve ter acontecido outra turbulência"
+#define FALA_INTRO_NOVO_JOGO_DURACAO_SEG    3.5f
 
 // 4. Prompts de Contexto/Zoom e Inspeção de Ambiente
 #define FALA_PROMPT_ZOOM_SCAN               "[T para scanear]"
@@ -57,5 +63,15 @@
 #define FALA_TERMINAL_SECURITYAI_STATUS     "AMEAÇA DETECTADA"
 #define FALA_TERMINAL_SECURITYAI_AGUARDO    "-Protocolo de emergência iniciado"
 #define FALA_EVACUACAO_BLOQUEADA            "SAIDA DE EVACUACAO BLOQUEADA: CANCELE O PROTOCOLO NA CENTRAL."
+
+// 6. Sala 18: mini nave de fuga e tela final
+#define FALA_NAVE_ACESSO_NEGADO             "[Acesso negado - Protocolo de segurança]"
+#define FALA_NAVE_DECOLANDO                 "[Decolando]"
+#define FALA_NAVE_PROMPT_ENTRAR             "[E] Entrar"
+#define FALA_NAVE_PROMPT_DENTRO             "[Esc] Sair   [Enter] Decolar"
+#define FALA_VITORIA_TITULO                 "VOCÊ ESCAPOU"
+#define FALA_VITORIA_SUBTITULO              "A estação foi evacuada com sucesso."
+#define FALA_VITORIA_NOVO_JOGO              "[Novo Jogo]"
+#define FALA_VITORIA_MENU_PRINCIPAL         "[Menu Principal]"
 
 #endif
